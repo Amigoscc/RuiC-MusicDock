@@ -341,6 +341,7 @@ pytest -q
 
 - 感谢 GD 音乐台提供的公开聚合接口，以及网易云、酷我、5sing、Audius、ccMixter、维基共享资源、Jamendo、Free Music Archive、Internet Archive 等平台。
 - 界面图标为项目内自绘 SVG，无外部图标依赖。
+- Windows WebView 桌面端与安装包构建流程由 [@songllluv](https://github.com/songllluv) 贡献（[PR #5](https://github.com/HRuiCcc/RuiC-MusicDock/pull/5)）：pywebview 独立窗口、系统托盘、PyInstaller / Inno Setup 打包，以及 WebView2 Runtime 的检测与自动安装。
 
 ## 许可
 
