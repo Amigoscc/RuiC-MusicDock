@@ -11,7 +11,7 @@
 
 ![音乐坞首页](docs/screenshots/home.png)
 
-音乐坞是一个本地优先的桌面音乐工作台。Windows 桌面版使用 **Python + FastAPI + WebView2**：后端在本机启动，界面嵌入独立桌面窗口，不会额外打开系统浏览器；数据、曲库和设置保存在本地 SQLite。没有账号体系、云端同步或自建服务器。底层 Web 界面也可以通过浏览器访问，便于开发和调试。
+音乐坞是一个本地优先的音乐工作台，macOS、Windows、Linux 都能跑。Windows 另有 **Python + FastAPI + WebView2** 桌面版：后端在本机启动，界面嵌入独立桌面窗口，不会额外打开系统浏览器；数据、曲库和设置保存在本地 SQLite。没有账号体系、云端同步或自建服务器。底层 Web 界面也可以通过浏览器访问，便于开发和调试。
 
 ## 功能
 
@@ -75,7 +75,7 @@ HTTP 请求统一走 `httpx`，默认读取系统代理：本机能连外网时�
 
 ## Windows 桌面版
 
-推荐直接使用 WebView2 桌面版安装包（[最新版本](https://github.com/songllluv/RuiC-MusicDock/releases/latest)）。它会在独立窗口中显示界面，不再把浏览器作为主入口：
+推荐直接使用 WebView2 桌面版安装包（[最新版本](https://github.com/HRuiCcc/RuiC-MusicDock/releases/latest)）。它会在独立窗口中显示界面，不再把浏览器作为主入口：
 
 | 文件 | 说明 |
 | --- | --- |
@@ -85,20 +85,24 @@ HTTP 请求统一走 `httpx`，默认读取系统代理：本机能连外网时�
 启动桌面版后，程序会先在本机启动 FastAPI 服务，等待健康检查通过后再创建 WebView2 窗口。点击窗口关闭按钮会隐藏到 Windows 通知区域（系统托盘），后台服务继续运行；通过托盘菜单的「退出音乐坞」才会正常关闭窗口并停止本实例启动的服务。如果默认端口被占用，会自动尝试后续空闲端口。
 
 开发者构建免安装目录版：双击 `packaging\\build_dist.bat`，产物为 `dist\\MusicDock\\MusicDock.exe`；它不会调用 Inno Setup，也不会生成安装程序。
-自己打包的方法见 [docs/WINDOWS.md](docs/WINDOWS.md#五自己打安装包)。
+自己打包的方法见 [docs/WINDOWS.md](docs/WINDOWS.md#五构建-windows-发行版)。
 
 ## 发行包
 
-Windows 桌面发行包由 PyInstaller 打包，并使用 WebView2 Runtime 渲染界面。
+Windows 桌面发行包由 PyInstaller 打包，并使用 WebView2 Runtime 渲染界面；macOS 版由 `packaging/build_macos.sh` 打包。
 
 | 平台 | 文件 | 说明 |
 | --- | --- | --- |
 | Windows 安装版 | `MusicDock-Setup-*.exe` | 安装到当前用户目录，提供开始菜单/桌面快捷方式 |
 | Windows 绿色版 | `MusicDock-*-portable-win64.zip` | 解压后运行，不需要安装 |
+| macOS（Apple Silicon） | `MusicDock-*-macOS-arm64.dmg` | 打开后把 `MusicDock` 拖进 `Applications` |
+| macOS 绿色版 | `MusicDock-*-macOS-arm64.zip` | 解压后双击 `MusicDock.app` |
 
 桌面版依赖 Microsoft Edge WebView2 Runtime。Windows 10/11 通常已具备该运行时；若启动时提示缺失，请安装 [Microsoft Edge WebView2 Runtime](https://developer.microsoft.com/microsoft-edge/webview2/)。
 
-自行构建 Windows 桌面版的说明见 [docs/WINDOWS.md](docs/WINDOWS.md)。
+macOS 版没有做 Apple 公证：首次打开会被 Gatekeeper 拦下，右键点 `MusicDock` → 打开即可；也可以在终端执行 `xattr -dr com.apple.quarantine /Applications/MusicDock.app`。
+
+自行构建：Windows 见 [docs/WINDOWS.md](docs/WINDOWS.md)；macOS 跑 `./packaging/build_macos.sh`（需要命令行工具里的 `codesign` / `hdiutil`），细节见 [docs/MACOS.md](docs/MACOS.md)。
 
 ## 快速开始
 

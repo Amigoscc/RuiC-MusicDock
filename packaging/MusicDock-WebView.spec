@@ -2,7 +2,7 @@
 """PyInstaller 打包配置：产出 dist/MusicDock/MusicDock.exe（onedir，免安装即可运行）。
 
 在 packaging/ 目录下执行：
-    python -m PyInstaller MusicDock.spec --noconfirm
+    python -m PyInstaller MusicDock-WebView.spec --noconfirm
 """
 
 import sys
