@@ -1,0 +1,20 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none';style-src 'unsafe-inline'">
+<title>平台登录 · 音乐坞</title>
+<style>
+body{background:#121723;color:#fff;font:13px -apple-system,sans-serif;display:flex;margin:0;gap:8px;align-items:center;height:56px;padding:0 16px}
+button{border:1px solid #fff2;height:32px;border-radius:18px;background:#fff1;color:#f3f6ff;cursor:pointer;padding:0 14px}
+button:not(:disabled):hover{background:#fff3}button:disabled{opacity:.45;cursor:default}
+span{color:#b9c4d6;flex:1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#import:enabled{background:#efdcbb;color:#16202e}strong{padding-left:8px}
+</style>
+<button id="back" disabled>后退</button>
+<button id="reload">刷新</button>
+<button id="home">首页</button>
+<button id="scan">重新扫码</button>
+<strong></strong><span></span>
+<button id="import" disabled title="打开网易云、QQ 音乐或酷我的公开歌单页面后可用">导入当前歌单</button>
+<button id="close">回到音乐坞</button>
+</html>

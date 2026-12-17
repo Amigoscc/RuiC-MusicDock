@@ -11,3 +11,5 @@ data/
 downloads/
 *.log
 .DS_Store
+
+desktop/node_modules/

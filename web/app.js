@@ -20,7 +20,7 @@ const SOURCE_WEIGHT = {
 const LOW_PRIORITY_WORDS = ["伴奏", "翻唱", "原唱", "cover", "karaoke", "ktv", "纯音乐"];
 
 const state = {
-  view: "search",
+  view: "now",
   // Windows 上「在文件夹中显示」打开的是资源管理器，文案跟着平台走
   isWindows: /windows/i.test(navigator.userAgent || ""),
   sources: [],
@@ -162,8 +162,9 @@ function toast(title, message = "", kind = "info", timeout = 4200) {
     { class: `toast ${kind === "error" ? "is-error" : kind === "success" ? "is-success" : ""}` },
     el("div", {}, el("strong", { text: title }), message ? el("p", { text: message }) : null)
   );
+  node.onclick = () => node.remove();
   container.prepend(node);
-  while (container.children.length > 4) container.lastElementChild.remove();
+  while (container.children.length > 2) container.lastElementChild.remove();
   setTimeout(() => {
     node.style.opacity = "0";
     node.style.transform = "translateX(12px)";
@@ -195,15 +196,20 @@ async function api(path, options = {}) {
 async function init() {
   blankTemplate = $("#blankState").cloneNode(true);
   bindGlobalEvents();
+  document.addEventListener("click", event => {
+    if (!event.target.closest(".source-board")) $(".source-board").open = false;
+  });
   buildSuggestions();
   initAmbient();
-  initPlaceholder();
+  initPlayer();
+  initAccounts();
   await Promise.all([loadSources(), loadSettings()]);
   connectEvents();
   routeFromHash();
   refreshLibraryStats();
   const initialQuery = new URLSearchParams(location.search).get("q");
   if (initialQuery) {
+    switchView("search");
     $("#searchInput").value = initialQuery;
     runSearch(initialQuery);
   }
@@ -225,13 +231,6 @@ function bindGlobalEvents() {
       return;
     }
     runSearch(keyword);
-  });
-
-  $("#suggestions").addEventListener("click", (event) => {
-    const button = event.target.closest("[data-q]");
-    if (!button) return;
-    $("#searchInput").value = button.dataset.q;
-    runSearch(button.dataset.q);
   });
 
   $("#qualitySelect").addEventListener("change", (event) => {
@@ -324,16 +323,7 @@ function bindGlobalEvents() {
   $("#playerClose").addEventListener("click", closePlayer);
   $("#playerLyrics").addEventListener("click", toggleLyrics);
   initLyricsDrag();
-  $("#playerSeek").addEventListener("input", (event) => {
-    const audio = $("#audio");
-    if (Number.isFinite(audio.duration) && audio.duration > 0) {
-      audio.currentTime = (Number(event.target.value) / 1000) * audio.duration;
-    }
-  });
-
   const audio = $("#audio");
-  audio.addEventListener("timeupdate", updatePlayerProgress);
-  audio.addEventListener("loadedmetadata", updatePlayerProgress);
   audio.addEventListener("play", () => {
     $("#playerToggle").replaceChildren(icon("pause"));
     $("#playerToggle").setAttribute("aria-label", "暂停");
@@ -344,14 +334,6 @@ function bindGlobalEvents() {
     $("#playerToggle").setAttribute("aria-label", "播放");
     document.body.classList.remove("is-playing");
   });
-  audio.addEventListener("ended", () => {
-    $("#playerToggle").replaceChildren(icon("play"));
-    document.body.classList.remove("is-playing");
-  });
-  audio.addEventListener("error", () => {
-    if (state.playing) toast("试听失败", "这个音源暂时取不到可播放地址，下载后仍可本地播放。", "error");
-  });
-
   document.addEventListener("keydown", (event) => {
     const tag = document.activeElement?.tagName;
     const typing = tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT";
@@ -363,9 +345,9 @@ function bindGlobalEvents() {
     if (event.key === "Escape") {
       if (!$("#modalLayer").hidden) closeModal();
       else if ($("#queueDrawer").classList.contains("is-open")) closeQueue();
-      else if (!$("#player").hidden) closePlayer();
+      else if (state.view === "now") switchView("search");
     }
-    if (event.code === "Space" && !typing && state.playing) {
+    if (event.code === "Space" && !typing && tag !== "BUTTON" && state.playing && $("#modalLayer").hidden) {
       event.preventDefault();
       togglePlayback();
     }
@@ -573,7 +555,7 @@ function runSearch(keyword) {
   state.animatedRows.clear();
   updateSelectionBar();
   document.body.classList.add("is-searching");
-  ambientPulse();
+  $(".source-board").open = false;
   $("#searchBtn").disabled = true;
   $("#searchBtn").textContent = "搜索中";
   renderSourceBoard();
@@ -936,7 +918,6 @@ async function enqueueTracks(tracks) {
       `${payload.count} 首 · ${state.quality === "lossless" ? "无损优先" : state.quality === "standard" ? "标准音质" : "最高音质"}`,
       "success"
     );
-    ambientPulse();
     openQueue();
   } catch (error) {
     toast("加入队列失败", error.message, "error");
@@ -978,7 +959,7 @@ function applyJob(job) {
     state.queue.recent.unshift(job);
     state.queue.recent = state.queue.recent.slice(0, 30);
     if (!wasDone && job.status === "done") {
-      toast("下载完成", job.note || `${job.track.title} · ${job.quality_label}`, "success", 5200);
+      toast("下载完成", `${job.track.title} · ${job.quality_label}`, "success", 2600);
       refreshLibraryStats();
       if (state.view === "library") loadLibrary();
     }
@@ -1306,6 +1287,8 @@ async function handleLibraryAction(event) {
     try {
       await api(`/api/library/${id}?delete_file=true`, { method: "DELETE" });
       state.library = state.library.filter((entry) => entry.id !== id);
+      deck.list = deck.list.filter(track => track.kind !== "library" || track.id !== id);
+      if (state.playing) deck.index = deck.list.indexOf(state.playing);
       renderLibrary();
       refreshLibraryStats();
       toast("已删除", item.title, "success");
@@ -1316,87 +1299,6 @@ async function handleLibraryAction(event) {
 }
 
 /* ---------- 歌词（顶部单行，可拖动） ---------- */
-
-const LRC_TIME = /\[(\d{1,3}):(\d{1,2})(?:[.:](\d{1,3}))?\]/g;
-const LYRICS_POS_KEY = "musicdock.lyrics.pos";
-
-function parseLrc(text) {
-  const lines = [];
-  for (const raw of String(text || "").split(/\r?\n/)) {
-    const stamps = [...raw.matchAll(LRC_TIME)];
-    const content = raw.replace(/\[[^\]]*\]/g, "").trim();
-    if (!stamps.length || !content) continue;
-    for (const match of stamps) {
-      const fraction = match[3] ? Number(`0.${match[3].padEnd(3, "0")}`) : 0;
-      lines.push({
-        time: Number(match[1]) * 60 + Number(match[2]) + fraction,
-        text: content,
-      });
-    }
-  }
-  return lines.sort((a, b) => a.time - b.time);
-}
-
-function setLyricText(text) {
-  $("#lyricsText").textContent = text;
-}
-
-function resetLyrics() {
-  state.lyrics.lines = [];
-  state.lyrics.active = -1;
-  state.lyrics.token += 1;
-  if (!$("#lyricsFloat").hidden) setLyricText("正在加载歌词…");
-}
-
-async function loadLyrics() {
-  const playing = state.playing;
-  if (!playing) return;
-  const token = ++state.lyrics.token;
-  state.lyrics.lines = [];
-  state.lyrics.active = -1;
-  if (!$("#lyricsFloat").hidden) setLyricText("正在加载歌词…");
-  const url =
-    playing.kind === "library"
-      ? `/api/library/${playing.id}/lyrics`
-      : `/api/lyrics/${encodeURIComponent(playing.uid)}`;
-  try {
-    const payload = await api(url);
-    if (token !== state.lyrics.token) return;
-    const lines = parseLrc(payload?.lrc);
-    state.lyrics.lines = lines;
-    if (!lines.length) {
-      setLyricText("这首暂时没有歌词");
-      return;
-    }
-    syncLyrics($("#audio").currentTime || 0, true);
-  } catch {
-    if (token !== state.lyrics.token) return;
-    setLyricText("歌词加载失败");
-  }
-}
-
-function syncLyrics(current = 0, force = false) {
-  const lines = state.lyrics.lines;
-  if (!lines.length) return;
-  let index = -1;
-  for (let i = 0; i < lines.length; i += 1) {
-    if (lines[i].time <= current + 0.12) index = i;
-    else break;
-  }
-  if (index === state.lyrics.active && !force) return;
-  state.lyrics.active = index;
-  if (index >= 0) setLyricText(lines[index].text);
-}
-
-function toggleLyrics() {
-  const node = $("#lyricsFloat");
-  const open = node.hidden;
-  node.hidden = !open;
-  $("#playerLyrics").classList.toggle("is-on", open);
-  if (!open) return;
-  if (!state.lyrics.lines.length) loadLyrics();
-  else syncLyrics($("#audio").currentTime || 0, true);
-}
 
 function clampLyricsPosition() {
   const node = $("#lyricsFloat");
@@ -1489,94 +1391,6 @@ function initLyricsDrag() {
   window.addEventListener("resize", clampLyricsPosition);
 }
 
-/* ---------- 播放器 ---------- */
-
-async function playTrack(track) {
-  if (state.playing?.uid === track.uid) {
-    togglePlayback();
-    return;
-  }
-  const audio = $("#audio");
-  state.playing = { ...track, kind: "preview" };
-  ambientPulse();
-  resetLyrics();
-  if (!$("#lyricsFloat").hidden) loadLyrics();
-  if (track.cover_url && /^https?:\/\//i.test(track.cover_url)) {
-    $("#playerCover").src = track.cover_url;
-    $("#playerCover").hidden = false;
-  } else {
-    $("#playerCover").removeAttribute("src");
-    $("#playerCover").hidden = true;
-  }
-  $("#playerTitle").textContent = track.title;
-  $("#playerArtist").textContent = track.artist_text;
-  $("#playerBadge").textContent = "试听";
-  $("#player").hidden = false;
-  document.body.classList.add("player-open");
-  audio.src = `/api/preview/${encodeURIComponent(track.uid)}`;
-  try {
-    await audio.play();
-  } catch {
-    toast("试听加载失败", "这个音源暂时没有可播放地址，先下载再播放也可以。", "error");
-  }
-  renderResults();
-}
-
-function playLibraryItem(item) {
-  const audio = $("#audio");
-  state.playing = { ...item, uid: `library:${item.id}`, kind: "library" };
-  ambientPulse();
-  resetLyrics();
-  if (!$("#lyricsFloat").hidden) loadLyrics();
-  if (item.cover_url && /^https?:\/\//i.test(item.cover_url)) {
-    $("#playerCover").src = item.cover_url;
-    $("#playerCover").hidden = false;
-  } else {
-    $("#playerCover").removeAttribute("src");
-    $("#playerCover").hidden = true;
-  }
-  $("#playerTitle").textContent = item.title;
-  $("#playerArtist").textContent = item.artist_text;
-  $("#playerBadge").textContent = item.quality === "flac" ? "本地无损" : "本地";
-  $("#player").hidden = false;
-  document.body.classList.add("player-open");
-  audio.src = `/api/library/${item.id}/stream`;
-  audio.play().catch(() => toast("播放失败", "文件可能已经被移动或删除。", "error"));
-}
-
-function togglePlayback() {
-  const audio = $("#audio");
-  if (audio.paused) {
-    audio.play().catch(() => toast("播放失败", "音频源不可用。", "error"));
-  } else {
-    audio.pause();
-  }
-}
-
-function updatePlayerProgress() {
-  const audio = $("#audio");
-  const current = Number.isFinite(audio.currentTime) ? audio.currentTime : 0;
-  const duration = Number.isFinite(audio.duration) ? audio.duration : 0;
-  $("#playerNow").textContent = fmtDuration(current);
-  $("#playerTotal").textContent = duration ? fmtDuration(duration) : "--:--";
-  if (duration > 0) $("#playerSeek").value = String(Math.round((current / duration) * 1000));
-  syncLyrics(current);
-}
-
-function closePlayer() {
-  const audio = $("#audio");
-  audio.pause();
-  audio.removeAttribute("src");
-  audio.load();
-  state.playing = null;
-  $("#player").hidden = true;
-  $("#lyricsFloat").hidden = true;
-  $("#playerLyrics").classList.remove("is-on");
-  resetLyrics();
-  document.body.classList.remove("player-open", "is-playing");
-  renderResults();
-}
-
 /* ---------- 设置 ---------- */
 
 async function saveSettings(event) {
@@ -1619,11 +1433,14 @@ function openPlaylistModal() {
   );
   const status = el("p", { class: "fine", text: "支持 music.163.com、kuwo.cn、y.qq.com 的公开歌单。" });
   const result = el("div");
+  let requestId = 0;
 
   form.addEventListener("submit", async (event) => {
     event.preventDefault();
     const url = $("#playlistUrl").value.trim();
     if (!url) return;
+    $("#modalFoot").replaceChildren();
+    const current = ++requestId;
     status.textContent = "正在解析歌单…";
     result.replaceChildren();
     try {
@@ -1631,9 +1448,11 @@ function openPlaylistModal() {
         method: "POST",
         body: JSON.stringify({ url }),
       });
+      if (current !== requestId || !form.isConnected || $("#modalLayer").hidden) return;
       status.textContent = `${payload.title} · ${payload.count} 首`;
       renderPlaylistResult(result, payload, status);
     } catch (error) {
+      if (current !== requestId) return;
       status.textContent = `解析失败：${error.message}`;
     }
   });
@@ -1698,7 +1517,12 @@ function renderPlaylistResult(container, payload, status) {
   container.replaceChildren(head, list);
   const foot = $("#modalFoot");
   foot.replaceChildren(
-    el("button", { class: "btn btn-ghost", type: "button", onclick: closeModal }, "取消"),
+    el("button", { class: "btn btn-ghost", type: "button", onclick: () => {
+      const tracks = payload.tracks.filter(track => selected.has(track.uid));
+      if (!tracks.length) { status.textContent = "至少选一首。"; return; }
+      closeModal();
+      startList(tracks.map(track => ({...track, kind: "preview"})));
+    } }, icon("play"), "播放所选"),
     el(
       "button",
       { class: "btn btn-primary", id: "modalDownload", type: "button" },
@@ -1739,7 +1563,7 @@ function closeModal() {
   if (typeof callback === "function") callback();
 }
 
-function confirmDialog(title, message) {
+function confirmDialog(title, message, confirmLabel = "确认删除") {
   return new Promise((resolve) => {
     let settled = false;
     const finish = (value) => {
@@ -1753,7 +1577,7 @@ function confirmDialog(title, message) {
       body: el("p", { style: "margin:0;color:var(--text-2);font-size:13px;line-height:1.8", text: message }),
       footer: [
         el("button", { class: "btn btn-ghost", type: "button", onclick: () => finish(false) }, "取消"),
-        el("button", { class: "btn btn-danger", type: "button", onclick: () => finish(true) }, "确认删除"),
+        el("button", { class: "btn btn-danger", type: "button", onclick: () => finish(true) }, confirmLabel),
       ],
       onClose: () => finish(false),
     });
@@ -1763,7 +1587,9 @@ function confirmDialog(title, message) {
 /* ---------- 视图切换 ---------- */
 
 function switchView(view) {
-  if (!["search", "library", "settings"].includes(view)) view = "search";
+  if (!["now", "search", "library", "settings"].includes(view)) view = "search";
+  if (view === "now" && !state.playing) startList([sampleTrack], 0, false);
+  document.body.dataset.view = view;
   state.view = view;
   $$(".view").forEach((section) => {
     section.hidden = section.id !== `view-${view}`;
@@ -1774,7 +1600,7 @@ function switchView(view) {
     void activeView.offsetWidth;
     activeView.classList.add("view-enter");
   }
-  $$(".tab").forEach((tab) => {
+  $$("button[data-view]").forEach((tab) => {
     tab.classList.toggle("is-active", tab.dataset.view === view);
   });
   if (location.hash !== `#${view}`) {
@@ -1789,161 +1615,7 @@ function switchView(view) {
 
 function routeFromHash() {
   const view = location.hash.replace("#", "");
-  switchView(["search", "library", "settings"].includes(view) ? view : "search");
-}
-
-/* ---------- 动态背景 ---------- */
-
-let ambientPulse = () => {};
-
-function initAmbient() {
-  const canvas = $("#ambient");
-  if (!canvas) return;
-  const ctx = canvas.getContext("2d", { alpha: true });
-  if (!ctx) return;
-  const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-  const blobs = [
-    { color: "198,122,76", x: 0.16, y: 0.2, r: 0.34, ax: 0.05, ay: 0.05, sx: 0.000085, sy: 0.000065, phase: 0.0, alpha: 0.6 },
-    { color: "234,176,118", x: 0.5, y: 0.04, r: 0.2, ax: 0.06, ay: 0.05, sx: 0.00007, sy: 0.00011, phase: 2.1, alpha: 0.35 },
-    { color: "110,158,136", x: 0.84, y: 0.42, r: 0.42, ax: 0.05, ay: 0.06, sx: 0.00006, sy: 0.00008, phase: 4.0, alpha: 0.5 },
-    { color: "132,68,42", x: 0.2, y: 0.86, r: 0.34, ax: 0.04, ay: 0.05, sx: 0.000045, sy: 0.00006, phase: 1.2, alpha: 0.4 },
-    { color: "50,88,82", x: 0.74, y: 0.82, r: 0.38, ax: 0.06, ay: 0.04, sx: 0.00008, sy: 0.00005, phase: 5.4, alpha: 0.42 },
-    { color: "243,219,186", x: 0.66, y: 0.5, r: 0.12, ax: 0.04, ay: 0.03, sx: 0.00009, sy: 0.00007, phase: 3.2, alpha: 0.18 },
-  ];
-  const erasers = [
-    { x: 0.42, y: 0.54, r: 0.3, ax: 0.04, ay: 0.05, sx: 0.00006, phase: 2.4, alpha: 0.55 },
-    { x: 0.6, y: 0.16, r: 0.2, ax: 0.05, ay: 0.03, sx: 0.00008, phase: 5.0, alpha: 0.35 },
-    { x: 0.13, y: 0.64, r: 0.16, ax: 0.04, ay: 0.04, sx: 0.00007, phase: 1.1, alpha: 0.3 },
-  ];
-  let width = 0;
-  let height = 0;
-  let energy = 0;
-  let pointerTargetX = 0;
-  let pointerTargetY = 0;
-  let pointerX = 0;
-  let pointerY = 0;
-  let lastFrame = 0;
-
-  const resize = () => {
-    width = window.innerWidth;
-    height = window.innerHeight;
-    const scale = 0.52;
-    canvas.width = Math.max(1, Math.floor(width * scale));
-    canvas.height = Math.max(1, Math.floor(height * scale));
-    ctx.setTransform(scale, 0, 0, scale, 0, 0);
-    draw(9000, true);
-  };
-
-  const draw = (time, force = false) => {
-    if (!force && time - lastFrame < 34) {
-      requestAnimationFrame(draw);
-      return;
-    }
-    lastFrame = time;
-    pointerX += (pointerTargetX - pointerX) * 0.035;
-    pointerY += (pointerTargetY - pointerY) * 0.035;
-    energy *= 0.985;
-    // 画布铺一层不透明墨底，再叠加光雾，避免透明度合成把颜色压暗
-    ctx.globalCompositeOperation = "source-over";
-    ctx.fillStyle = "#070908";
-    ctx.fillRect(0, 0, width, height);
-    ctx.globalCompositeOperation = "lighter";
-    for (const blob of blobs) {
-      const baseX = (blob.x + Math.sin(time * blob.sx + blob.phase) * blob.ax + pointerX * 0.032) * width;
-      const baseY = (blob.y + Math.cos(time * blob.sy + blob.phase) * blob.ay + pointerY * 0.028) * height;
-      const baseRadius = blob.r * Math.min(width, height) * (1 + Math.sin(time * blob.sx * 0.7 + blob.phase) * 0.12 + energy * 0.06);
-      const lobes = [
-        { dx: 0, dy: 0, scale: 1, opacity: 1 },
-        { dx: Math.sin(time * blob.sx * 1.6 + blob.phase) * 0.55, dy: Math.cos(time * blob.sy * 1.3 + blob.phase) * 0.45, scale: 0.58, opacity: 0.58 },
-        { dx: Math.cos(time * blob.sx * 1.1 + blob.phase + 1.4) * 0.68, dy: Math.sin(time * blob.sy * 1.5 + blob.phase + 0.8) * 0.52, scale: 0.44, opacity: 0.44 },
-      ];
-      for (const lobe of lobes) {
-        const x = baseX + lobe.dx * baseRadius;
-        const y = baseY + lobe.dy * baseRadius;
-        const radius = baseRadius * lobe.scale * (1 + Math.sin(time * blob.sx + lobe.dx) * 0.08);
-        const gradient = ctx.createRadialGradient(x, y, 0, x, y, radius);
-        const alpha = blob.alpha * lobe.opacity * (1 + energy * 0.22);
-        gradient.addColorStop(0, `rgba(${blob.color},${alpha})`);
-        gradient.addColorStop(0.42, `rgba(${blob.color},${alpha * 0.38})`);
-        gradient.addColorStop(1, `rgba(${blob.color},0)`);
-        ctx.fillStyle = gradient;
-        ctx.beginPath();
-        ctx.arc(x, y, radius, 0, Math.PI * 2);
-        ctx.fill();
-      }
-    }
-    // 用深墨色块压出留白，形成泼墨的“空洞”
-    ctx.globalCompositeOperation = "source-over";
-    for (const eraser of erasers) {
-      const x = (eraser.x + Math.sin(time * eraser.sx + eraser.phase) * eraser.ax) * width;
-      const y = (eraser.y + Math.cos(time * eraser.sx * 0.8 + eraser.phase) * eraser.ay) * height;
-      const radius = eraser.r * Math.min(width, height) * (1 + Math.sin(time * eraser.sx + eraser.phase) * 0.08);
-      const gradient = ctx.createRadialGradient(x, y, 0, x, y, radius);
-      gradient.addColorStop(0, `rgba(5,7,6,${eraser.alpha})`);
-      gradient.addColorStop(0.6, `rgba(5,7,6,${eraser.alpha * 0.55})`);
-      gradient.addColorStop(1, "rgba(5,7,6,0)");
-      ctx.fillStyle = gradient;
-      ctx.beginPath();
-      ctx.arc(x, y, radius, 0, Math.PI * 2);
-      ctx.fill();
-    }
-    if (!reduced) requestAnimationFrame(draw);
-  };
-
-  ambientPulse = () => {
-    energy = 1;
-  };
-
-  window.addEventListener("resize", resize, { passive: true });
-  window.addEventListener(
-    "pointermove",
-    (event) => {
-      pointerTargetX = event.clientX / window.innerWidth - 0.5;
-      pointerTargetY = event.clientY / window.innerHeight - 0.5;
-    },
-    { passive: true }
-  );
-  resize();
-  if (!reduced) requestAnimationFrame(draw);
-}
-
-function initPlaceholder() {
-  const input = $("#searchInput");
-  if (!input) return;
-  const phrases = ["搜歌名、歌手、专辑…", "试试「晴天 周杰伦」", "试试「lo-fi」", "也可以粘贴歌单链接"];
-  if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
-  let index = 0;
-  let position = phrases[0].length;
-  let deleting = true;
-
-  const tick = () => {
-    if (document.activeElement === input || input.value.trim()) {
-      setTimeout(tick, 1400);
-      return;
-    }
-    const phrase = phrases[index];
-    if (deleting) {
-      position -= 1;
-      input.placeholder = phrase.slice(0, Math.max(0, position)) || " ";
-      if (position <= 0) {
-        deleting = false;
-        index = (index + 1) % phrases.length;
-        setTimeout(tick, 420);
-        return;
-      }
-      setTimeout(tick, 26);
-    } else {
-      position += 1;
-      input.placeholder = phrase.slice(0, position);
-      if (position >= phrase.length) {
-        deleting = true;
-        setTimeout(tick, 2100);
-        return;
-      }
-      setTimeout(tick, 62);
-    }
-  };
-  setTimeout(tick, 5200);
+  switchView(["now", "search", "library", "settings"].includes(view) ? view : location.search ? "search" : "now");
 }
 
 init();

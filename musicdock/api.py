@@ -193,6 +193,29 @@ def create_app() -> FastAPI:
             payload = await service.get(client, track)
         return {"track": track.to_dict(), "lyrics": payload}
 
+    @app.get("/api/artwork/{uid:path}")
+    async def artwork(request: Request, uid: str):
+        """Use the cached provider URL so the WebGL cover is same-origin."""
+        track = _require_track(request, uid)
+        url = track.cover_url
+        if not url:
+            raise HTTPException(status_code=404, detail="暂无封面")
+        async with make_client() as client:
+            data = b""
+            # Search results use small thumbnails. Prefer the larger album image.
+            if track.source == "netease" and "param=240y240" in url:
+                large = url.replace("param=240y240", "param=900y900").replace("http://", "https://", 1)
+                client.headers["Referer"] = "https://music.163.com/"
+                data = await fetch_image(client, large, timeout=4.0)
+                url = url.replace("http://", "https://", 1)
+            if not data:
+                data = await fetch_image(client, url, timeout=6.0)
+        if not data:
+            raise HTTPException(status_code=404, detail="暂无封面")
+        return Response(data, media_type=cover_mime(cover_extension(data)), headers={
+            "Cache-Control": "private, max-age=3600", "X-Content-Type-Options": "nosniff",
+        })
+
     @app.get("/api/preview/{uid:path}")
     async def preview(request: Request, uid: str):
         """试听代理：替浏览器补上 Referer/Range，避免第三方直链防盗链。"""
@@ -377,7 +400,11 @@ def create_app() -> FastAPI:
             lrc_path = path.with_suffix(".lrc")
             if lrc_path.is_file():
                 try:
-                    lrc = lrc_path.read_text(encoding="utf-8")
+                    raw = lrc_path.read_bytes()
+                    try:
+                        lrc = raw.decode("utf-8-sig")
+                    except UnicodeDecodeError:
+                        lrc = raw.decode("gb18030", errors="replace")
                     source = "本地文件"
                 except OSError:
                     lrc = ""
