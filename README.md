@@ -9,15 +9,15 @@
   同步歌词 · 扫码登录 · 多音源搜索 · 无损优先下载
 </p>
 
-**[下载 macOS 安装包（DMG）](https://github.com/HRuiCcc/RuiC-MusicDock/releases/download/v2.1.0/MusicDock-2.1.0-macOS-arm64.dmg)** · [下载 ZIP](https://github.com/HRuiCcc/RuiC-MusicDock/releases/download/v2.1.0/MusicDock-2.1.0-macOS-arm64.zip) · [版本说明与校验值](https://github.com/HRuiCcc/RuiC-MusicDock/releases/tag/v2.1.0)
+**[下载 macOS 安装包（DMG）](https://github.com/HRuiCcc/RuiC-MusicDock/releases/download/v2.1.0/MusicDock-2.1.0-macOS-arm64.dmg)** · [下载 Windows 安装版](https://github.com/HRuiCcc/RuiC-MusicDock/releases/download/v2.1.0/MusicDock-Setup-2.1.0.exe) · [下载 Windows 便携版](https://github.com/HRuiCcc/RuiC-MusicDock/releases/download/v2.1.0/MusicDock-2.1.0-Windows-x64-portable.zip) · [下载 Linux 压缩包](https://github.com/HRuiCcc/RuiC-MusicDock/releases/download/v2.1.0/MusicDock-2.1.0-Linux-x64.tar.gz) · [下载 Linux .deb](https://github.com/HRuiCcc/RuiC-MusicDock/releases/download/v2.1.0/MusicDock-2.1.0-Linux-x64.deb) · [版本说明与校验值](https://github.com/HRuiCcc/RuiC-MusicDock/releases/tag/v2.1.0)
 
-适用于 Apple 芯片 Mac，需 macOS 14 或更高版本。打开 DMG，将 MusicDock 拖入「应用程序」。从 2.0 升级时请先退出旧版。曲库和下载设置会保留，音乐平台需重新登录。
+适用于 Apple 芯片 Mac（macOS 14 或更高版本）、Windows 10/11 x64 和 Linux x64。macOS 打开 DMG 将 MusicDock 拖入「应用程序」；Windows 运行安装程序或解压便携版；Linux 解压后运行 `./install.sh` 或安装 `.deb`。从 2.0 升级时请先退出旧版。曲库和下载设置会保留，音乐平台需重新登录。
 
 ![音乐坞播放页](docs/screenshots/player.jpg)
 
-音乐坞 2.1 的 Mac 桌面版使用 Rust 和系统 WebKit，应用约 2.7 MiB。播放页沿用 MOSS 的蓝金液态球、折射光斑和动态点阵，专辑封面融入球面，随歌曲切换。可从搜索、公开歌单、本地曲库或拖入的音频开始播放。原有下载队列、标签、歌词和曲库继续使用。
+音乐坞 2.1 的桌面版使用 Rust 和系统 WebView（macOS WebKit / Windows WebView2 / Linux WebKitGTK），应用本体约 2.7–3.1 MiB，无需另外安装 Python、Node.js 或 Electron。播放页沿用 MOSS 的蓝金液态球、折射光斑和动态点阵，专辑封面融入球面，随歌曲切换。可从搜索、公开歌单、本地曲库或拖入的音频开始播放。原有下载队列、标签、歌词和曲库继续使用。
 
-[macOS Rust 桌面版与构建方法](native/README.md) · [桌面版使用、扫码登录与源码构建](docs/PLAYER.md)
+[Rust 桌面版与构建方法](native/README.md) · [桌面版使用、扫码登录与源码构建](docs/PLAYER.md)
 
 扫码在网易云、QQ 音乐、酷我、酷狗或 5sing 的官方窗口完成。平台各自管理登录状态。音乐坞可导入网易云、QQ 音乐和酷我的公开歌单，下载服务继续使用公开音源，登录不会把会员权限带入下载队列。
 
@@ -90,7 +90,7 @@ HTTP 请求统一走 `httpx`，默认读取系统代理：本机能连外网时�
 
 ## Windows WebView2 版（旧入口）
 
-2.1.0 的发布页仅提供 Apple 芯片 Mac 安装包。Windows 用户可按 [构建说明](docs/WINDOWS.md) 在 Windows 上生成以下文件。
+Windows 和 Linux 现在可直接下载上面的 Rust 原生版。旧的 Python + PyWebView 入口仍保留，Windows 用户可按 [构建说明](docs/WINDOWS.md) 在 Windows 上生成以下文件。
 
 | 文件 | 说明 |
 | --- | --- |

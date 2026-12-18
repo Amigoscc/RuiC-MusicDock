@@ -1,8 +1,8 @@
 # 音乐坞 2.1 桌面版
 
-Apple 芯片 Mac 可[直接下载安装包](https://github.com/HRuiCcc/RuiC-MusicDock/releases/tag/v2.1.0)，或按 [Rust 桌面版说明](../native/README.md) 构建。
+macOS、Windows 和 Linux 均可从[发布页](https://github.com/HRuiCcc/RuiC-MusicDock/releases/tag/v2.1.0)直接下载安装包；Apple 芯片 Mac 也可按 [Rust 桌面版说明](../native/README.md) 构建。
 
-Windows 和 Linux 版使用 Rust 原生窗口 + 系统 WebView（Windows WebView2 / Linux WebKitGTK），保留完整的扫码登录、独立平台会话和文件拖放/标签读取能力，不再依赖 Python、Node.js、PyInstaller 或 Electron，应用本体约 4.8 MB。
+Windows 和 Linux 版使用 Rust 原生窗口 + 系统 WebView（Windows WebView2 / Linux WebKitGTK），保留完整的扫码登录、独立平台会话和文件拖放/标签读取能力，不再依赖 Python、Node.js、PyInstaller 或 Electron，应用目录约 4.8 MB。
 
 ## 使用
 
@@ -55,4 +55,4 @@ Linux（需要 Rust、`build-essential`、`pkg-config`、`libcurl4-openssl-dev`�
 
 产出 `dist/native/MusicDock/`、`dist/MusicDock-<版本>-Linux-<arch>.tar.gz` 与同版本 `.deb`（有 `dpkg-deb` 时）。tar 包解压后运行 `./install.sh` 会把应用和图标安装到 `~/.local/share/musicdock` 并注册桌面菜单入口，`./uninstall.sh` 负责卸载且保留曲库与下载的歌曲。
 
-`.github/workflows/build-desktop.yml` 会在 GitHub Actions 的 Windows 和 Ubuntu 运行器上分别构建并上传产物；推送 `v*` 标签时还会把产物附加到 Release。Windows 构建和安装流程已实测；Linux 需在 Linux 上构建（Rust 为按平台编译）。macOS 的原生 AppKit/WebKit 入口继续使用 `native/build.sh` 与 `native/package.sh`。旧的 Electron 构建脚本仍保留，但默认发行已切换为原生系统 WebView 版本。
+`.github/workflows/build-desktop.yml` 会在 GitHub Actions 的 Windows 和 Ubuntu 运行器上分别构建并上传产物；推送 `v*` 标签时还会把产物附加到 Release。Windows 构建和安装流程已实测；Linux 已在 Ubuntu 运行器上通过测试与打包（界面运行建议在目标发行版上再验证）。macOS 的原生 AppKit/WebKit 入口继续使用 `native/build.sh` 与 `native/package.sh`。旧的 Electron 构建脚本仍保留，但默认发行已切换为原生系统 WebView 版本。
