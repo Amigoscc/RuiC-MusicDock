@@ -1,0 +1,22 @@
+[package]
+name = "musicdock"
+version = "2.0.0"
+edition = "2024"
+license = "MIT"
+
+[dependencies]
+serde_json = "1"
+rusqlite = { version = "0.37", default-features = false }
+curl = { version = "0.4", default-features = false }
+curl-sys = { version = "0.4", default-features = false }
+lofty = { version = "0.22", default-features = false }
+base64 = "0.22"
+libc = "0.2"
+tiny_http = { version = "0.12", default-features = false }
+
+[profile.release]
+opt-level = "z"
+strip = "symbols"
+lto = "fat"
+codegen-units = 1
+panic = "abort"

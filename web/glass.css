@@ -301,3 +301,24 @@ body[data-view="now"] #playerClose {display:none;}
 .mac .brand {margin-left:8px;}
 .mac .tabs {position:relative;left:-20px;}
 @media(max-width:970px){.mac .brand-text {display:none;} .mac .tabs{left:-8px;}}
+
+/* WebGL 已经逐像素生成颗粒。仅在无 WebGL 时保留全屏 SVG 混合层。 */
+html.webgl :is(.grain, .vignette), .webgl .has-texture #orbCover { display:none; }
+.drawer { transition:transform 420ms var(--ease),visibility 0s linear 420ms; visibility:hidden; }
+.drawer.is-open { visibility:visible; transition-delay:0s; }
+.view-enter { animation-fill-mode:backwards; }
+
+/* 背景模糊限制在当前视口，长列表滚动时不生成几万像素高的离屏纹理。 */
+.song-window > .lib-row { height:69px; }
+.song-window > .track-row { height:69px; }
+.song-window { overflow-anchor:none; }
+.long-list:is(.results,.library-list) {
+  position:relative; isolation:isolate; overflow:clip;
+  -webkit-backdrop-filter:none; backdrop-filter:none; animation-fill-mode:backwards;
+}
+.long-list:is(.results,.library-list)::before {
+  content:""; display:block; position:sticky; top:0; z-index:-1;
+  height:100dvh; margin-bottom:-100dvh; pointer-events:none;
+  -webkit-backdrop-filter:blur(25px) saturate(145%); backdrop-filter:blur(25px) saturate(145%);
+}
+.song-window .track-row.row-enter { animation-duration:180ms; animation-delay:calc(min(var(--i, 0), 6) * 10ms); animation-fill-mode:backwards; }

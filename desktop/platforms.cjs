@@ -1,12 +1,6 @@
 // Use first-party pages and isolated Chromium profiles. Only canonical public
 // playlist identifiers can leave these views, on a deliberate import click.
-const platforms = {
-  netease: { name:"网易云音乐", url:"https://music.163.com/", hosts:["music.163.com","login.163.com","reg.163.com"] },
-  qq: { name:"QQ 音乐", url:"https://y.qq.com/", hosts:["qq.com","weixin.com"] },
-  kuwo: { name:"酷我音乐", url:"https://www.kuwo.cn/", hosts:["kuwo.cn","qq.com","weixin.com"] },
-  kugou: { name:"酷狗音乐", url:"https://www.kugou.com/", hosts:["kugou.com"] },
-  "5sing": { name:"5sing 原创音乐", url:"https://5sing.kugou.com/index.html", hosts:["kugou.com","5sing.com"] },
-};
+const platforms = require("./sites.json");
 function platform(key) {
   if (typeof key !== "string" || !Object.hasOwn(platforms, key)) throw Error("未知音乐平台");
   return platforms[key];

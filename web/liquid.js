@@ -131,7 +131,7 @@ void main(){
    float glow=gauss(y*4.)+.64*gauss((y-.12)*10.);
    col+=tint(uv.x)*glow*(.095+.075*drift);
  }
- gl_FragColor=vec4(col+.013*grain,1.);
+ gl_FragColor=vec4(col+.013*grain+.010*(hash(floor(gl_FragCoord.xy*.55))-.5),1.);
 }
 `;
 
@@ -181,12 +181,17 @@ function initAmbient() {
   uploadCover = image => {
     artStart = null;
     schedule();
+    if (!image) {
+      gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR);
+      gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,1,1,0,gl.RGBA,gl.UNSIGNED_BYTE,null);
+      return false;
+    }
     const url = new URL(image.src,location.href);
     if (url.origin !== location.origin && url.protocol !== "data:") return false;
+    const surface = document.createElement("canvas");
     try {
       // Rasterize once per track, including SVGs and nonsquare embedded covers.
       const size = Math.min(image.naturalWidth,image.naturalHeight);
-      const surface = document.createElement("canvas");
       surface.width = surface.height = Math.min(1024,2 ** Math.ceil(Math.log2(size)));
       const pen = surface.getContext("2d");
       pen.drawImage(image,(image.naturalWidth-size)/2,(image.naturalHeight-size)/2,
@@ -197,6 +202,7 @@ function initAmbient() {
       artStart = performance.now();
       return true;
     } catch { return false; }
+    finally { surface.width = surface.height = 0; }
   };
   const motion = matchMedia("(prefers-reduced-motion: reduce)");
   const audio = $("#audio");
@@ -217,7 +223,26 @@ function initAmbient() {
       context?.resume().catch(() => {});
     } catch (error) { console.warn(error); }
   });
-  let raf = 0;
+  // 几何只随布局改变。频谱渲染不再在每一帧同步读取页面尺寸。
+  let raf = 0, geometry;
+  function resize() {
+    geometry = null;
+    schedule();
+  }
+  function measure() {
+    const w = canvas.clientWidth, h = canvas.clientHeight;
+    if (!h || !w) return null;
+    const rect = orb.getBoundingClientRect();
+    const scale = Math.min(devicePixelRatio, 1.65, Math.sqrt(2500000 / (w * h)));
+    const width = Math.round(w * scale), height = Math.round(h * scale);
+    if (canvas.width !== width || canvas.height !== height) {
+      canvas.width = width;
+      canvas.height = height;
+      gl.viewport(0, 0, width, height);
+    }
+    gl.uniform2f(res, width, height);
+    return {x:(rect.left+rect.width/2)/w, y:(rect.top+rect.height/2)/h, radius:rect.width/h};
+  }
   function schedule() {
     if (!raf && !document.hidden && !gl.isContextLost()) raf = requestAnimationFrame(frame);
   }
@@ -226,17 +251,11 @@ function initAmbient() {
     if (document.hidden || gl.isContextLost()) return;
     const dt = now - start;
     if (!motion.matches) schedule();
-    if (!motion.matches && dt < (audio.paused ? 49 : 30)) return;
+    // 播放时与显示器同步。暂停后保留缓慢流动，降低静置时的耗电。
+    if (!motion.matches && audio.paused && dt < 31) return;
     start = now;
-    const w = canvas.clientWidth, h = canvas.clientHeight;
-    if (!h || !w) return;
-    const scale = Math.min(devicePixelRatio, 1.65, Math.sqrt(2500000 / (w * h)));
-    const width = Math.round(w * scale), height = Math.round(h * scale);
-    if (canvas.width !== width || canvas.height !== height) {
-      canvas.width = width;
-      canvas.height = height;
-      gl.viewport(0, 0, width, height);
-    }
+    geometry ??= measure();
+    if (!geometry) return;
     if (!motion.matches) {
       t += Math.min(dt, 100) * (audio.paused ? .00032 : .00092);
       let level = 0, kick = 0;
@@ -245,25 +264,32 @@ function initAmbient() {
         for (let i=1; i<65; i++) level += bins[i] / (64*180);
         kick = (bins[1]+bins[2]+bins[3])/765;
       }
-      e += (Math.min(level,1) - e) * .3;
-      low += (kick - low) * .33;
+      // 平滑系数按实际帧间隔换算，刷新率变化时不改变音乐律动速度。
+      const step = Math.min(dt, 100) * .03;
+      e += (Math.min(level,1) - e) * (1 - .70 ** step);
+      low += (kick - low) * (1 - .67 ** step);
     }
-    const rect = orb.getBoundingClientRect();
-    gl.uniform2f(res, width, height);
-    gl.uniform3f(focus, (rect.left + rect.width/2)/w, (rect.top + rect.height/2)/h,
-      rect.width * (.482 + .031 * low) / h);
+    gl.uniform3f(focus, geometry.x, geometry.y, geometry.radius * (.482 + .031 * low));
     const mix = artStart === null ? 0 : motion.matches ? 1 : Math.min(1,Math.max(0,(now-artStart)/480));
     gl.uniform1f(opacity, mix * mix * (3 - 2 * mix));
     gl.uniform1f(tick, t);
     gl.uniform1f(energy, e);
     gl.uniform1f(bass, low);
     gl.drawArrays(gl.TRIANGLES, 0, 3);
-    document.documentElement.classList.add("webgl");
+    if (!document.documentElement.classList.contains("webgl")) document.documentElement.classList.add("webgl");
   }
   canvas.addEventListener("webglcontextlost", () => document.documentElement.classList.remove("webgl"));
-  new ResizeObserver(schedule).observe(orb);
+  const observer = new ResizeObserver(resize);
+  observer.observe(orb);
+  observer.observe(canvas);
   motion.addEventListener("change", schedule);
-  window.addEventListener("resize", schedule);
-  document.addEventListener("visibilitychange", schedule);
+  window.addEventListener("resize", resize);
+  document.addEventListener("visibilitychange", () => {
+    if (document.hidden) {
+      cancelAnimationFrame(raf);
+      raf = 0;
+      canvas.width = canvas.height = 1;
+    } else resize();
+  });
   schedule();
 }

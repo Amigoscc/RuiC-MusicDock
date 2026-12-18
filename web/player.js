@@ -1,8 +1,8 @@
 const sampleTrack = {
   kind: "sample", uid: "sample:tide", title: "潮汐来信", album: "听海手记",
-  artist_text: "MusicDock", cover_url: "/static/tide.svg", duration: 60
+  artist_text: "MusicDock", cover_url: "static/tide.svg", duration: 60
 };
-const deck = { list: [], index: 0, mode: 0, followTimer: null, files: [], pendingSeek: null };
+const deck = { list: [], index: 0, mode: 0, followTimer: null, files: [], pendingSeek: null, epoch: 0 };
 const modes = ["列表循环", "单曲循环", "随机播放"];
 const LYRICS_POS_KEY = "musicdock.lyrics.pos";
 
@@ -14,7 +14,7 @@ function showLyricMessage(text) {
 function centerLine(animate = true) {
   const scroll = $("#verses");
   const line = scroll.querySelector(".current") || scroll.querySelector(".verse");
-  if (!line || !scroll.clientHeight || deck.followTimer || state.lyrics.lines[0]?.time == null) return;
+  if (!line || deck.followTimer || state.lyrics.lines[0]?.time == null || !scroll.clientHeight) return;
   const top = line.offsetTop - (scroll.clientHeight - line.offsetHeight) / 2;
   scroll.scrollTo({top, behavior: animate && !matchMedia("(prefers-reduced-motion: reduce)").matches ? "smooth" : "instant"});
 }
@@ -38,8 +38,10 @@ function seekTime(time) {
   if (audio.readyState) {
     audio.currentTime = Number.isFinite(audio.duration) ? Math.min(time, audio.duration) : time;
   } else deck.pendingSeek = time;
+  clearTimeout(deck.followTimer);
+  deck.followTimer = null;
+  $("#lyricFollow").hidden = true;
   syncLyrics(time, true);
-  followLyrics();
 }
 
 function renderLyrics(lines) {
@@ -55,7 +57,7 @@ function renderLyrics(lines) {
   centerLine(false);
 }
 
-async function loadLyrics() {
+async function loadLyrics(embedded = "") {
   const track = state.playing;
   const token = ++state.lyrics.token;
   state.lyrics.lines = [];
@@ -65,14 +67,14 @@ async function loadLyrics() {
   showLyricMessage("正在加载歌词…");
   try {
     let data;
-    if (track.kind === "sample") data = { lrc: await (await fetch("/static/tide.lrc")).text() };
+    if (track.kind === "sample") data = { lrc: await (await fetch("static/tide.lrc")).text() };
     else if (track.kind === "file") {
       const bytes = await track.lyricFile?.arrayBuffer();
       let lrc = bytes ? new TextDecoder().decode(bytes) : "";
       if (lrc.includes("\uFFFD")) lrc = new TextDecoder("gb18030").decode(bytes);
-      data = {lrc:lrc || track.lrc};
-    } else data = await api(track.kind === "library" ? `/api/library/${track.id}/lyrics` :
-      `/api/lyrics/${encodeURIComponent(track.uid)}`);
+      data = {lrc:lrc || embedded};
+    } else data = await api(track.kind === "library" ? `api/library/${track.id}/lyrics` :
+      `api/lyrics/${encodeURIComponent(track.uid)}`);
     if (token !== state.lyrics.token) return;
     const lines = lyricRows(data);
     state.lyrics.lines = lines;
@@ -116,8 +118,7 @@ function playTrack(track) {
 }
 
 function playLibraryItem(item) {
-  const list = state.library.filter(x => x.exists !== false &&
-    [x.title, x.artist_text, x.album].join(" ").toLowerCase().includes(state.libraryFilter.toLowerCase()))
+  const list = filteredLibrary().filter(x => x.exists !== false)
     .map(x => ({...x, kind: "library", uid: "library:" + x.id}));
   startList(list, list.findIndex(x => x.id === item.id));
 }
@@ -153,16 +154,21 @@ function setArtwork(url, backup = "") {
   const thumb = $("#playerCover");
   // A fresh loader on each change prevents a late response replacing the new song.
   const next = new Image();
+  if (setArtwork.pending) {
+    setArtwork.pending.onload = setArtwork.pending.onerror = null;
+    setArtwork.pending.removeAttribute("src");
+  }
   setArtwork.pending = next;
   next.onload = () => {
     if (next !== setArtwork.pending) return;
+    setArtwork.pending = null;
     orb.src = thumb.src = next.src;
     $("#orb").classList.toggle("has-texture", Boolean(uploadCover?.(next)));
   };
   next.onerror = () => {
     if (next !== setArtwork.pending) return;
     if (backup) setArtwork(backup);
-    else if (url !== "/static/sleeve.svg") setArtwork("/static/sleeve.svg");
+    else if (url !== "static/sleeve.svg") setArtwork("static/sleeve.svg");
   };
   next.src = url;
 }
@@ -177,15 +183,16 @@ function loadSong(index, autoplay = true) {
   state.playing = track;
   $("#player").hidden = false;
   document.body.classList.add("player-open");
-  if (track.kind === "file" && window.musicDock && !track.tagsRead) {
+  // 只保留正在播放的内嵌封面和歌词，切歌后释放旧数据，重播时按需重读。
+  const epoch = ++deck.epoch;
+  if (track.kind === "file" && window.musicDock) {
     window.musicDock.tags(track.file).then(tags => {
-      const {art, ...metadata} = tags;
-      Object.assign(track, metadata, {tagsRead:true});
-      if (art) track.art = art;
-      if (track !== state.playing) return;
-      if (track.art) setArtwork(track.art);
+      if (deck.epoch !== epoch || track !== state.playing) return;
+      const {art, lrc, ...metadata} = tags;
+      Object.assign(track, metadata);
+      if (art) setArtwork(art);
       showTitle(track);
-      if (track.lrc && !track.lyricFile) loadLyrics();
+      if (lrc && !track.lyricFile) loadLyrics(lrc);
     }).catch(() => {});
   }
   showTitle(track);
@@ -194,21 +201,23 @@ function loadSong(index, autoplay = true) {
   const downloadLabel = track.kind === "library" ? "在文件夹中显示" : "下载当前歌曲";
   $("#playerDownload").title = downloadLabel;
   $("#playerDownload").setAttribute("aria-label", downloadLabel);
-  if (track.kind === "library") setArtwork(`/api/library/${track.id}/cover`);
+  if (track.kind === "library") setArtwork(`api/library/${track.id}/cover`);
   else if (track.kind === "preview" && /^https?:\/\//i.test(track.cover_url)) {
-    setArtwork(`/api/artwork/${encodeURIComponent(track.uid)}`, track.cover_url);
-  } else setArtwork(track.kind === "sample" ? track.cover_url : track.art || "/static/sleeve.svg");
-  if (track.kind === "sample") audio.src = "/static/tide.mp3";
+    setArtwork(`api/artwork/${encodeURIComponent(track.uid)}`, track.cover_url);
+  } else setArtwork(track.kind === "sample" ? track.cover_url : "static/sleeve.svg");
+  if (track.kind === "sample") audio.src = "static/tide.mp3";
   else if (track.kind === "file") {
     if (deck.files[0]) URL.revokeObjectURL(deck.files.pop());
     deck.files.push(URL.createObjectURL(track.file));
     audio.src = deck.files[0];
-  } else if (track.kind === "library") audio.src = `/api/library/${track.id}/stream`;
-  else audio.src = `/api/preview/${encodeURIComponent(track.uid)}`;
+  } else if (track.kind === "library") audio.src = `api/library/${track.id}/stream`;
+  else audio.src = `api/preview/${encodeURIComponent(track.uid)}`;
   loadLyrics();
   updatePlayerProgress();
   if (autoplay) playAudio();
-  if (state.results.size) renderResults();
+  if (state.view === "search") {
+    for (const row of $$("#results [data-uid]")) row.classList.toggle("is-playing", row.dataset.uid === track.uid);
+  }
 }
 
 function playAudio() {
@@ -237,8 +246,9 @@ function updatePlayerProgress() {
   const audio = $("#audio"), seek = $("#playerSeek");
   const current = audio.currentTime || 0;
   const duration = Number.isFinite(audio.duration) ? audio.duration : state.playing?.duration || 0;
-  $("#playerNow").textContent = fmtDuration(current);
-  $("#playerTotal").textContent = duration ? fmtDuration(duration) : "--:--";
+  const now = fmtDuration(current), total = duration ? fmtDuration(duration) : "--:--";
+  if ($("#playerNow").textContent !== now) $("#playerNow").textContent = now;
+  if ($("#playerTotal").textContent !== total) $("#playerTotal").textContent = total;
   seek.value = duration ? Math.round(current * 1000 / duration) : 0;
   seek.style.setProperty("--pct", seek.value / 10 + "%");
   seek.setAttribute("aria-valuetext", fmtDuration(current) + " / " + fmtDuration(duration));
@@ -247,6 +257,17 @@ function updatePlayerProgress() {
 
 function closePlayer() {
   state.playing = null;
+  ++deck.epoch;
+  if (setArtwork.pending) {
+    setArtwork.pending.onload = setArtwork.pending.onerror = null;
+    setArtwork.pending.removeAttribute("src");
+    setArtwork.pending = null;
+  }
+  $("#orbCover").removeAttribute("src");
+  $("#playerCover").removeAttribute("src");
+  $("#verses").replaceChildren();
+  $("#lyricsText").textContent = "";
+  uploadCover?.(null);
   state.lyrics.token++;
   state.lyrics.lines = [];
   $("#audio").pause();
@@ -279,6 +300,7 @@ function showPlayList() {
 
 function openFiles(files) {
   const list = [];
+  const lyricFiles = new Map(files.filter(f => /\.lrc$/i.test(f.name)).map(f => [f.name.toLowerCase(), f]));
   const stem = name => name.replace(/\.[^.]+$/, "");
   for (const file of files) {
     if (!file.type.startsWith("audio/") && !/\.(mp3|m4a|wav|flac|ogg|opus|aac)$/i.test(file.name)) continue;
@@ -286,7 +308,7 @@ function openFiles(files) {
     const parts = name.split(" - ");
     const artist = parts.length > 1 ? parts.shift() : "本地音乐";
     list.push({title: parts.join(" - "), artist_text: artist, uid: "file:" + list.length, file,
-      album:"", kind:"file", lyricFile: files.find(x => x.name.toLowerCase() === name.toLowerCase() + ".lrc")});
+      album:"", kind:"file", lyricFile: lyricFiles.get(name.toLowerCase() + ".lrc")});
   }
   if (list.length) startList(list);
   else toast("请选择音频文件", "可以同时选中同名的 .lrc 歌词文件。");
@@ -309,10 +331,10 @@ function initPlayer() {
   $("#playerDownload").onclick = async () => {
     const track = state.playing;
     if (track.kind === "library") {
-      try { await api(`/api/library/${track.id}/reveal`, { method:"POST", body:"{}" }); }
+      try { await api(`api/library/${track.id}/reveal`, { method:"POST", body:"{}" }); }
       catch(error) { toast("无法定位文件", error.message, "error"); }
     } else if (track.kind === "sample") {
-      el("a", {href:"/static/tide.mp3", download:"MusicDock - 潮汐来信.mp3"}).click();
+      el("a", {href:"static/tide.mp3", download:"MusicDock - 潮汐来信.mp3"}).click();
     } else enqueueTracks([track]);
   };
   $("#playerSeek").oninput = event => {
