@@ -40,8 +40,11 @@ if (-not $cargo) {
 }
 Write-Host "Using $(& $cargo.Source --version)" -ForegroundColor Green
 
-$Version = (Get-Content (Join-Path $Root "desktop\package.json") -Raw | ConvertFrom-Json).version
-if ([string]::IsNullOrWhiteSpace($Version)) { throw "Could not read version from desktop\package.json" }
+$Version = $null
+foreach ($line in Get-Content (Join-Path $Root "native\Cargo.toml")) {
+    if ($line -match '^version\s*=\s*"([^"]+)"') { $Version = $Matches[1]; break }
+}
+if ([string]::IsNullOrWhiteSpace($Version)) { throw "Could not read version from native\Cargo.toml" }
 $Arch = if ($env:PROCESSOR_ARCHITECTURE -eq "ARM64") { "arm64" } else { "x64" }
 
 Write-Host "== 1/4 Build Rust native app ==" -ForegroundColor Cyan

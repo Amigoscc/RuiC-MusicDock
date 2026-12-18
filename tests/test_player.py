@@ -1,17 +1,7 @@
 from pathlib import Path
 
 from fastapi.testclient import TestClient
-from desktop.service import read_file_tags
 from musicdock.api import create_app
-
-
-def test_sample_tags():
-    path = Path(__file__).resolve().parents[1] / "web" / "tide.mp3"
-    tags = read_file_tags(path)
-    assert tags["title"] == "潮汐来信"
-    assert tags["album"] == "听海手记"
-    assert tags["artist_text"] == "MusicDock"
-    assert read_file_tags(path.with_suffix(".svg")) == {}
 
 
 def test_library_legacy_chinese_lyrics(tmp_path):

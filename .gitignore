@@ -6,11 +6,9 @@ __pycache__/
 *.egg-info/
 build/
 dist/
-packaging/WebView2Setup.exe
 data/
 downloads/
 *.log
 .DS_Store
 
-desktop/node_modules/
 native/target/

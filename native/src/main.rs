@@ -130,7 +130,7 @@ fn start() -> Result<()> {
         return shell::run(url, local);
     }
     if serve_mode {
-        // Electron 关闭时父进程管道断开，主动结束本地服务，避免遗留后台进程。
+        // 父进程管道断开时主动结束本地服务，避免遗留后台进程。
         let server = server.clone();
         thread::spawn(move || {
             let mut byte = [0u8; 1];
@@ -179,7 +179,7 @@ fn window(url: &str) {
     unsafe extern "C" {
         fn musicdock_run(url: *const c_char, sites: *const c_char);
     }
-    let sites = CString::new(include_str!("../../desktop/sites.json")).unwrap();
+    let sites = CString::new(include_str!("../sites.json")).unwrap();
     let origin = CString::new(url).unwrap();
     // 本机窗口退出之前，这两个 CString 一直存活。
     unsafe { musicdock_run(origin.as_ptr(), sites.as_ptr()) }

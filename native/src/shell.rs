@@ -1,4 +1,4 @@
-// Windows / Linux 原生窗口外壳：系统 WebView（WebView2 / WebKitGTK），不再打包 Electron。
+// Windows / Linux 原生窗口外壳：系统 WebView（WebView2 / WebKitGTK）。
 use crate::*;
 use serde_json::{Value as V, json};
 use std::collections::HashMap;
@@ -11,7 +11,7 @@ use tao::{
 use unicode_normalization::UnicodeNormalization;
 use wry::{DragDropEvent, NewWindowResponse, PageLoadEvent, Rect, WebView, WebViewBuilder};
 
-const SITES: &str = include_str!("../../desktop/sites.json");
+const SITES: &str = include_str!("../sites.json");
 
 enum UserEvent {
     Bridge {

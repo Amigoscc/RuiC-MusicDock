@@ -1,8 +1,8 @@
 # 音乐坞 · Rust 桌面版
 
-适用 macOS 14 及以上。本次验证使用 Apple 芯片 Mac。应用使用系统 WebKit，不需要安装 Python、Node.js 或 Electron。原有 Windows、Linux 和浏览器入口保留。
+桌面版支持 macOS 14 及以上（Apple 芯片 Mac，使用系统 WebKit），以及 Windows 和 Linux（系统 WebView：WebView2 / WebKitGTK），不需要安装 Python、Node.js 或 Electron。浏览器入口保留。
 
-> **Windows / Linux 适配版**：Rust 后端已适配 Windows 与 Linux，`src/shell.rs` 使用原生窗口 + 系统 WebView（Windows WebView2 / Linux WebKitGTK）实现窗口、扫码登录、独立会话、工具栏、文件对话框、拖放和音频标签读取，应用本体约 4.8 MB，不再打包 Electron。构建脚本见根目录 `packaging/build_desktop_windows.ps1` 与 `packaging/build_desktop_linux.sh`，说明见 [docs/PLAYER.md](../docs/PLAYER.md)。Windows 使用 bundled SQLite 与静态 libcurl + Schannel，Linux 使用系统 libcurl；GB18030 歌词解码、Jamendo SHA-1 和随机数已改为纯 Rust/系统 API 实现，文件定位在 Windows 使用 Shell 接口、Linux 使用 `xdg-open`。macOS 原生入口仍按本文档构建，不受影响。
+> **Windows / Linux 桌面版**：`src/shell.rs` 使用原生窗口 + 系统 WebView（Windows WebView2 / Linux WebKitGTK）实现窗口、扫码登录、独立会话、工具栏、文件对话框、拖放和音频标签读取，应用目录约 4.8 MB。构建脚本见根目录 `packaging/build_desktop_windows.ps1` 与 `packaging/build_desktop_linux.sh`，说明见 [docs/PLAYER.md](../docs/PLAYER.md)。Windows 使用 bundled SQLite 与静态 libcurl + Schannel，Linux 使用系统 libcurl；GB18030 歌词解码、Jamendo SHA-1 和随机数使用纯 Rust/系统 API 实现，文件定位在 Windows 使用 Shell 接口、Linux 使用 `xdg-open`。macOS 原生入口仍按本文档构建。
 
 ## 构建与运行
 
@@ -17,7 +17,7 @@ open ../dist/rust/MusicDock.app
 
 如需生成安装镜像和压缩包，在 native 目录运行 `./package.sh`。脚本会在 `dist/rust/` 生成当前架构的 DMG、ZIP 和 SHA256SUMS.txt。
 
-应用使用本地临时签名，未进行 Apple 公证。双击启动即可。首次运行时需要在新窗口中重新登录音乐平台，原版 Electron 下的会话不会被读取或删除。两版使用同一份曲库，任一版本对歌曲或下载目录的操作都会反映在另一版。
+应用使用本地临时签名，未进行 Apple 公证。双击启动即可。首次运行时需要在新窗口中重新登录音乐平台。桌面版与浏览器版使用同一份曲库，任一版本对歌曲或下载目录的操作都会反映在另一版。
 
 ## 功能与数据
 
@@ -36,6 +36,6 @@ cargo clippy --locked --all-targets -- -D warnings
 cargo test --locked
 ~~~
 
-上述 Rust 用例使用临时数据库、原版示例音轨和回环地址提供的测试数据，不需要平台账户。原有 Python 与 Node.js 测试仍可分别通过项目根目录的 python -m pytest -q 与 npm test --prefix desktop 运行。
+上述 Rust 用例使用临时数据库、原版示例音轨和回环地址提供的测试数据，不需要平台账户。原有 Python 测试仍可通过项目根目录的 python -m pytest -q 运行。
 
 tests/interaction.js 提供 500 首曲库、132 条搜索结果、100 项下载队列的界面回归场景。在独立的空白测试环境内加载播放器后执行，会改变测试页的列表、播放和队列状态。输出中 filter 的三组时间依次表示脚本、脚本加布局、输入到下一次动画帧回调的耗时，单位为毫秒。界面计时需使用相同的浏览器、窗口尺寸和硬件设置。

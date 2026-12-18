@@ -9,13 +9,13 @@
   同步歌词 · 扫码登录 · 多音源搜索 · 无损优先下载
 </p>
 
-**[下载 macOS 安装包（DMG）](https://github.com/HRuiCcc/RuiC-MusicDock/releases/download/v2.1.0/MusicDock-2.1.0-macOS-arm64.dmg)** · [下载 Windows 安装版](https://github.com/HRuiCcc/RuiC-MusicDock/releases/download/v2.1.0/MusicDock-Setup-2.1.0.exe) · [下载 Windows 便携版](https://github.com/HRuiCcc/RuiC-MusicDock/releases/download/v2.1.0/MusicDock-2.1.0-Windows-x64-portable.zip) · [下载 Linux 压缩包](https://github.com/HRuiCcc/RuiC-MusicDock/releases/download/v2.1.0/MusicDock-2.1.0-Linux-x64.tar.gz) · [下载 Linux .deb](https://github.com/HRuiCcc/RuiC-MusicDock/releases/download/v2.1.0/MusicDock-2.1.0-Linux-x64.deb) · [版本说明与校验值](https://github.com/HRuiCcc/RuiC-MusicDock/releases/tag/v2.1.0)
+**[下载 macOS 安装包（DMG）](https://github.com/HRuiCcc/RuiC-MusicDock/releases/download/v2.1.0/MusicDock-2.1.0-macOS-arm64.dmg)** · [下载 Windows 安装版](https://github.com/HRuiCcc/RuiC-MusicDock/releases/download/v2.1.0/MusicDock-Setup-2.1.0.exe)** · [下载 Linux 安装包](https://github.com/HRuiCcc/RuiC-MusicDock/releases/download/v2.1.0/MusicDock-2.1.0-Linux-x64.tar.gz)** · [版本说明与校验值](https://github.com/HRuiCcc/RuiC-MusicDock/releases/tag/v2.1.0)
 
-适用于 Apple 芯片 Mac（macOS 14 或更高版本）、Windows 10/11 x64 和 Linux x64。macOS 打开 DMG 将 MusicDock 拖入「应用程序」；Windows 运行安装程序或解压便携版；Linux 解压后运行 `./install.sh` 或安装 `.deb`。从 2.0 升级时请先退出旧版。曲库和下载设置会保留，音乐平台需重新登录。
+适用于 Apple 芯片 Mac（macOS 14 或更高版本）、Windows 10/11 和 Linux。打开对应安装包即可使用，从 2.0 升级时请先退出旧版。曲库和下载设置会保留，音乐平台需重新登录。
 
 ![音乐坞播放页](docs/screenshots/player.jpg)
 
-音乐坞 2.1 的桌面版使用 Rust 和系统 WebView（macOS WebKit / Windows WebView2 / Linux WebKitGTK），应用本体约 2.7–3.1 MiB，无需另外安装 Python、Node.js 或 Electron。播放页沿用 MOSS 的蓝金液态球、折射光斑和动态点阵，专辑封面融入球面，随歌曲切换。可从搜索、公开歌单、本地曲库或拖入的音频开始播放。原有下载队列、标签、歌词和曲库继续使用。
+音乐坞 2.1 的桌面版使用 Rust 和系统 WebView，应用约 3 MiB。播放页沿用 MOSS 的蓝金液态球、折射光斑和动态点阵，专辑封面融入球面，随歌曲切换。可从搜索、公开歌单、本地曲库或拖入的音频开始播放。原有下载队列、标签、歌词和曲库继续使用。
 
 [Rust 桌面版与构建方法](native/README.md) · [桌面版使用、扫码登录与源码构建](docs/PLAYER.md)
 
@@ -81,6 +81,8 @@ HTTP 请求统一走 `httpx`，默认读取系统代理：本机能连外网时�
 
 2.1.0 的 Rust 后端已适配 Windows 和 Linux，直接使用系统 WebView（Windows WebView2 / Linux WebKitGTK）承载完整桌面界面（扫码登录、独立平台会话、播放、下载队列、拖放和音频标签读取）。整个应用只有约 4.8 MB，不需要 Python、Node.js、PyInstaller 或 Electron。
 
+可直接下载 [Windows 安装版](https://github.com/HRuiCcc/RuiC-MusicDock/releases/download/v2.1.0/MusicDock-Setup-2.1.0.exe)、[Windows 便携版](https://github.com/HRuiCcc/RuiC-MusicDock/releases/download/v2.1.0/MusicDock-2.1.0-Windows-x64-portable.zip)、[Linux 压缩包](https://github.com/HRuiCcc/RuiC-MusicDock/releases/download/v2.1.0/MusicDock-2.1.0-Linux-x64.tar.gz) 或 [Linux .deb](https://github.com/HRuiCcc/RuiC-MusicDock/releases/download/v2.1.0/MusicDock-2.1.0-Linux-x64.deb)。
+
 | 平台 | 构建命令 | 产物 |
 | --- | --- | --- |
 | Windows | `powershell -NoProfile -ExecutionPolicy Bypass -File packaging\build_desktop_windows.ps1` | `dist\installer\MusicDock-Setup-<version>.exe`（约 4.7 MB）、`dist\MusicDock-<version>-Windows-x64-portable.zip`（约 3.1 MB） |
@@ -88,27 +90,13 @@ HTTP 请求统一走 `httpx`，默认读取系统代理：本机能连外网时�
 
 只需要 Rust 稳定版（<https://rustup.rs>，Windows 需 MSVC 生成工具或 MinGW-w64）；Linux 还需要 `build-essential pkg-config libcurl4-openssl-dev libgtk-3-dev libwebkit2gtk-4.1-dev`。运行时 Windows 10/11 需要系统 WebView2 Runtime（一般已随 Edge 安装），Linux 需要 `libgtk-3-0` 和 `libwebkit2gtk-4.1-0`。`.github/workflows/build-desktop.yml` 会在 Windows 和 Linux 上自动构建并上传产物。详细说明见 [docs/PLAYER.md](docs/PLAYER.md)。
 
-## Windows WebView2 版（旧入口）
-
-Windows 和 Linux 现在可直接下载上面的 Rust 原生版。旧的 Python + PyWebView 入口仍保留，Windows 用户可按 [构建说明](docs/WINDOWS.md) 在 Windows 上生成以下文件。
-
-| 文件 | 说明 |
-| --- | --- |
-| `MusicDock-Setup-<version>.exe` | **安装版**：装到 `%LOCALAPPDATA%\Programs\MusicDock`，带开始菜单/桌面快捷方式与卸载项，可选开机自启；单用户安装，不需要管理员权限 |
-| `MusicDock-<version>-portable-win64.zip` | **绿色版**：解压后双击 `MusicDock.exe` 直接用，不写注册表 |
-
-启动桌面版后，程序会先在本机启动 FastAPI 服务，等待健康检查通过后再创建 WebView2 窗口。点击窗口关闭按钮会隐藏到 Windows 通知区域（系统托盘），后台服务继续运行；通过托盘菜单的「退出音乐坞」才会正常关闭窗口并停止本实例启动的服务。如果默认端口被占用，会自动尝试后续空闲端口。
-
-开发者构建免安装目录版：双击 `packaging\\build_dist.bat`，产物为 `dist\\MusicDock\\MusicDock.exe`；它不会调用 Inno Setup，也不会生成安装程序。
-自己打包的方法见 [docs/WINDOWS.md](docs/WINDOWS.md#五构建-windows-发行版)。
-
-## Mac 桌面版
+## macOS 桌面版
 
 [下载 v2.1.0](https://github.com/HRuiCcc/RuiC-MusicDock/releases/tag/v2.1.0) 后选择 DMG 安装，或解压 ZIP 后打开 MusicDock.app。应用可以独立运行，无需安装 Python 或 Node.js。
 
 本版本采用本地临时签名，尚未通过 Apple 公证。如果 macOS 阻止打开，请核对下载来源和 SHA256SUMS.txt 中的校验值。确认可信后，到「系统设置 → 隐私与安全性」选择「仍要打开」。
 
-源码构建请参阅 [Rust 桌面版说明](native/README.md)。原来的 Python 浏览器启动器仍可按 [旧版打包说明](docs/MACOS.md) 构建。
+源码构建请参阅 [Rust 桌面版说明](native/README.md)。
 
 ## 快速开始（浏览器版）
 
@@ -132,8 +120,7 @@ scripts\setup.bat
 scripts\start.bat
 ```
 
-也可以双击仓库根目录的 `MusicDock.bat` 启动浏览器调试入口；若要运行独立桌面窗口，请使用桌面版构建产物。
-Windows 上的适配细节、实测记录与排错，见 [docs/WINDOWS.md](docs/WINDOWS.md)。
+也可以双击仓库根目录的 `MusicDock.bat` 启动浏览器入口；若要运行独立桌面窗口，请使用上面的桌面版安装包。
 
 打开 <http://127.0.0.1:8765>。
 
@@ -163,7 +150,7 @@ pip install -e ".[dev]"
 musicdock serve
 ```
 
-`musicdock serve` 启动本地 Web 服务，默认会打开浏览器；不想自动打开就加 `--no-open`。桌面窗口入口为 `packaging/musicdock_webview_app.py`。
+`musicdock serve` 启动本地 Web 服务，默认会打开浏览器；不想自动打开就加 `--no-open`。
 
 ### 登录自启
 
@@ -276,8 +263,10 @@ RuiC-MusicDock/
 │   ├── models.py         # Track / AudioTarget
 │   ├── quality.py        # 音质归一化
 │   └── sources/          # 十一个音源适配器 + 公开镜像
-├── web/                  # 无构建步骤的 Web 前端（由 WebView2 展示）
-├── tests/                # 42 个单元/API 测试
+├── web/                  # 无构建步骤的 Web 前端（桌面版与浏览器版共用）
+├── native/               # Rust 原生桌面版（macOS AppKit/WebKit，Windows/Linux 系统 WebView）
+├── packaging/            # 桌面版打包脚本与图标
+├── tests/                # 单元/API 测试
 ├── scripts/              # 安装、启动、launchd / Windows 计划任务
 ├── docs/screenshots/
 └── assets/
@@ -326,7 +315,7 @@ source .venv/bin/activate
 pytest -q
 ```
 
-当前 46 项测试覆盖音质归一、文件名清洗（含 Windows 保留名）、歌单识别、设置读写、Range 播放、删除文件、下载参数校验、封面格式识别与落盘、歌词文件读取、跨平台文件管理器命令，以及三个海外音源的解析逻辑（Jamendo 取流顺序、FMA 行内 JSON 与封面、互联网档案馆文件筛选与码率估算）。
+当前 58 项测试覆盖音质归一、文件名清洗（含 Windows 保留名）、歌单识别、设置读写、Range 播放、删除文件、下载参数校验、封面格式识别与落盘、歌词文件读取、跨平台文件管理器命令，以及三个海外音源的解析逻辑（Jamendo 取流顺序、FMA 行内 JSON 与封面、互联网档案馆文件筛选与码率估算）。
 
 ## 已知边界
 
@@ -339,15 +328,14 @@ pytest -q
 - 单独运行的 Web 服务没有登录鉴权，请勿暴露到公网。
 - 「在文件管理器中显示」按平台走：macOS 用 Finder、Windows 调 Shell 接口
   `SHOpenFolderAndSelectItems` 在资源管理器里选中文件、Linux 用 xdg-open；
-  都没有时提示不支持。（Windows 上不拼 `explorer /select,` 命令行：路径带空格时窗口都
-  开不出来，不带空格时只开目录不选中，见 [docs/WINDOWS.md](docs/WINDOWS.md)。）
+  都没有时提示不支持。
 - Windows 默认受 260 字符路径限制：下载目录太深 + 歌名太长时可能写入失败，建议把下载目录放在 `D:\Music\MusicDock` 这类短路径。
 
 ## 致谢
 
 - 感谢 GD 音乐台提供的公开聚合接口，以及网易云、酷我、5sing、Audius、ccMixter、维基共享资源、Jamendo、Free Music Archive、Internet Archive 等平台。
 - 界面图标为项目内自绘 SVG，无外部图标依赖。
-- Windows WebView 桌面端与安装包构建流程由 [@songllluv](https://github.com/songllluv) 贡献（[PR #5](https://github.com/HRuiCcc/RuiC-MusicDock/pull/5)）：pywebview 独立窗口、系统托盘、PyInstaller / Inno Setup 打包，以及 WebView2 Runtime 的检测与自动安装。
+- 早期 Windows 桌面端与打包流程（pywebview 窗口、系统托盘、PyInstaller / Inno Setup 打包，现已由 Rust 原生桌面版取代）由 [@songllluv](https://github.com/songllluv) 贡献（[PR #5](https://github.com/HRuiCcc/RuiC-MusicDock/pull/5)）。
 
 ## 许可
 

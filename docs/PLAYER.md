@@ -13,7 +13,7 @@ Windows 和 Linux 版使用 Rust 原生窗口 + 系统 WebView（Windows WebView
 - 「搜索 → 音源」可以开关音源、查看返回情况。点击下载图标下载单首，勾选多首后可以批量下载。下载队列在右上角。原有数据库与设置继续使用，默认下载目录为 `~/Music/MusicDock`。
 - 点击「扫码登录」选择网易云音乐、QQ 音乐、酷狗音乐或 5sing。平台窗口会尝试自动唤起官方扫码界面。酷我音乐需先自行阅读并确认平台协议，再选微信或 QQ。二维码过期可在平台界面刷新，或点工具栏「重新扫码」。官网改版时可在打开的官网内手动点登录。
 - 各平台使用独立的本机浏览器会话。登录确认由平台在手机上完成。想移除本机会话，可在平台列表点「清除」。登录后可以在官网查看个人内容，在网易云、QQ 音乐、酷我公开歌单页点「导入当前歌单」，随后播放或下载所选歌曲。此操作只传递公开歌单编号。没有私有歌单、会员权限或收藏夹的自动同步。搜索、试听和下载仍使用原来的公开接口。音源不提供歌词或音频时会显示相应提示。
-- 使用旧版启动脚本或 WebView2 入口时，可在系统浏览器打开平台官网、复制公开歌单链接。完整扫码窗口可在 Electron 桌面版和 [macOS Rust 桌面版](../native/README.md) 中使用。两版的登录状态互相独立。
+- 使用浏览器版时，可在系统浏览器打开平台官网、复制公开歌单链接。桌面版提供完整的扫码窗口。
 
 ## 从源码运行桌面版（Windows / Linux）
 
@@ -36,7 +36,6 @@ cargo build --manifest-path native/Cargo.toml --release --locked
 
 ```sh
 cargo test --manifest-path native/Cargo.toml --locked
-npm test --prefix desktop
 ```
 
 Windows（需要 Rust 和 Inno Setup 6；缺少 Inno Setup 时脚本会尝试通过 winget 安装）：
@@ -55,4 +54,4 @@ Linux（需要 Rust、`build-essential`、`pkg-config`、`libcurl4-openssl-dev`�
 
 产出 `dist/native/MusicDock/`、`dist/MusicDock-<版本>-Linux-<arch>.tar.gz` 与同版本 `.deb`（有 `dpkg-deb` 时）。tar 包解压后运行 `./install.sh` 会把应用和图标安装到 `~/.local/share/musicdock` 并注册桌面菜单入口，`./uninstall.sh` 负责卸载且保留曲库与下载的歌曲。
 
-`.github/workflows/build-desktop.yml` 会在 GitHub Actions 的 Windows 和 Ubuntu 运行器上分别构建并上传产物；推送 `v*` 标签时还会把产物附加到 Release。Windows 构建和安装流程已实测；Linux 已在 Ubuntu 运行器上通过测试与打包（界面运行建议在目标发行版上再验证）。macOS 的原生 AppKit/WebKit 入口继续使用 `native/build.sh` 与 `native/package.sh`。旧的 Electron 构建脚本仍保留，但默认发行已切换为原生系统 WebView 版本。
+`.github/workflows/build-desktop.yml` 会在 GitHub Actions 的 Windows 和 Ubuntu 运行器上分别构建并上传产物；推送 `v*` 标签时还会把产物附加到 Release。Windows 构建和安装流程已实测；Linux 已在 Ubuntu 运行器上通过测试与打包（界面运行建议在目标发行版上再验证）。macOS 的原生 AppKit/WebKit 入口继续使用 `native/build.sh` 与 `native/package.sh`。
