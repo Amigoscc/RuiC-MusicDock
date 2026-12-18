@@ -697,7 +697,7 @@ fn pick_files() -> Vec<PathBuf> {
     ] {
         filter.add_pattern(pattern);
     }
-    dialog.add_filter(&filter);
+    dialog.add_filter(filter);
     let files = if dialog.run() == gtk::ResponseType::Accept {
         dialog.filenames()
     } else {
