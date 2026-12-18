@@ -54,7 +54,19 @@ fn start() -> Result<()> {
         if exe.parent().and_then(Path::file_name) == Some(std::ffi::OsStr::new("MacOS")) {
             return Err("应用缺少 web 资源".into());
         }
-        PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../web")
+        // 仅开发构建使用源码路径，避免将本机项目目录写入发行包。
+        #[cfg(debug_assertions)]
+        let source = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../web");
+        #[cfg(not(debug_assertions))]
+        let source = {
+            let cwd = std::env::current_dir()?;
+            if cwd.join("web/index.html").is_file() {
+                cwd.join("web")
+            } else {
+                cwd.join("../web")
+            }
+        };
+        source
     };
     let prefix = format!(
         "/{:016x}{:016x}{:016x}{:016x}/",

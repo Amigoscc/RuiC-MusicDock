@@ -2,6 +2,8 @@
 set -euo pipefail
 cd "$(dirname "$0")"
 export MACOSX_DEPLOYMENT_TARGET=14.0
+# 去掉诊断信息中的本机用户目录。
+export RUSTFLAGS="${RUSTFLAGS:-} --remap-path-prefix=$HOME=/build"
 cargo build --locked --release
 out=../dist/rust
 mkdir -p "$out"

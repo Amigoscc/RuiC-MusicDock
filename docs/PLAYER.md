@@ -1,4 +1,6 @@
-# 音乐坞 2.0 桌面版
+# 音乐坞 2.1 桌面版
+
+Apple 芯片 Mac 可[直接下载安装包](https://github.com/HRuiCcc/RuiC-MusicDock/releases/tag/v2.1.0)，或按 [Rust 桌面版说明](../native/README.md) 构建。
 
 ## 使用
 
@@ -11,7 +13,7 @@
 - 各平台使用独立的本机浏览器会话。登录确认由平台在手机上完成。想移除本机会话，可在平台列表点「清除」。登录后可以在官网查看个人内容，在网易云、QQ 音乐、酷我公开歌单页点「导入当前歌单」，随后播放或下载所选歌曲。此操作只传递公开歌单编号。没有私有歌单、会员权限或收藏夹的自动同步。搜索、试听和下载仍使用原来的公开接口。音源不提供歌词或音频时会显示相应提示。
 - 使用旧版启动脚本或 WebView2 入口时，可在系统浏览器打开平台官网、复制公开歌单链接。完整扫码窗口可在 Electron 桌面版和 [macOS Rust 桌面版](../native/README.md) 中使用。两版的登录状态互相独立。
 
-## 从源码运行
+## 从源码运行 Electron 版
 
 需要 Python 3.11 以上、Node.js 22.12 以上和 npm。建议使用 Python 3.12 和 Node.js 24。先进入仓库根目录，创建并激活虚拟环境。
 
@@ -26,7 +28,7 @@ npm start --prefix desktop
 
 Windows PowerShell 中将创建环境的命令换成 `py -3.12 -m venv .venv`，用 `.venv\Scripts\Activate.ps1` 激活，设置 `$env:MUSICDOCK_PYTHON = (Resolve-Path .venv\Scripts\python.exe).Path`。使用相同的 pip 和 npm 命令。
 
-## 测试和打包
+## 测试和打包 Electron 版
 
 ```sh
 python -m pytest -q

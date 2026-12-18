@@ -9,9 +9,13 @@
   同步歌词 · 扫码登录 · 多音源搜索 · 无损优先下载
 </p>
 
+**[下载 macOS 安装包（DMG）](https://github.com/HRuiCcc/RuiC-MusicDock/releases/download/v2.1.0/MusicDock-2.1.0-macOS-arm64.dmg)** · [下载 ZIP](https://github.com/HRuiCcc/RuiC-MusicDock/releases/download/v2.1.0/MusicDock-2.1.0-macOS-arm64.zip) · [版本说明与校验值](https://github.com/HRuiCcc/RuiC-MusicDock/releases/tag/v2.1.0)
+
+适用于 Apple 芯片 Mac，需 macOS 14 或更高版本。打开 DMG，将 MusicDock 拖入「应用程序」。从 2.0 升级时请先退出旧版。曲库和下载设置会保留，音乐平台需重新登录。
+
 ![音乐坞播放页](docs/screenshots/player.jpg)
 
-音乐坞 2.0 增加了独立桌面应用。播放页沿用 MOSS 的蓝金液态球、折射光斑和动态点阵，专辑封面融入球面，随歌曲切换。可从搜索、公开歌单、本地曲库或拖入的音频开始播放。原有下载队列、标签、歌词和曲库继续使用。
+音乐坞 2.1 的 Mac 桌面版使用 Rust 和系统 WebKit，应用约 2.7 MiB。播放页沿用 MOSS 的蓝金液态球、折射光斑和动态点阵，专辑封面融入球面，随歌曲切换。可从搜索、公开歌单、本地曲库或拖入的音频开始播放。原有下载队列、标签、歌词和曲库继续使用。
 
 [macOS Rust 桌面版与构建方法](native/README.md) · [桌面版使用、扫码登录与源码构建](docs/PLAYER.md)
 
@@ -75,7 +79,7 @@ HTTP 请求统一走 `httpx`，默认读取系统代理：本机能连外网时�
 
 ## Windows WebView2 版（旧入口）
 
-已有 WebView2 桌面版安装包（[最新版本](https://github.com/HRuiCcc/RuiC-MusicDock/releases/latest)）。它会在独立窗口中显示界面，不再把浏览器作为主入口：
+2.1.0 的发布页仅提供 Apple 芯片 Mac 安装包。Windows 用户可按 [构建说明](docs/WINDOWS.md) 在 Windows 上生成以下文件。
 
 | 文件 | 说明 |
 | --- | --- |
@@ -87,24 +91,15 @@ HTTP 请求统一走 `httpx`，默认读取系统代理：本机能连外网时�
 开发者构建免安装目录版：双击 `packaging\\build_dist.bat`，产物为 `dist\\MusicDock\\MusicDock.exe`；它不会调用 Inno Setup，也不会生成安装程序。
 自己打包的方法见 [docs/WINDOWS.md](docs/WINDOWS.md#五构建-windows-发行版)。
 
-## 发行包
+## Mac 桌面版
 
-Windows 桌面发行包由 PyInstaller 打包，并使用 WebView2 Runtime 渲染界面；macOS 版由 `packaging/build_macos.sh` 打包。
+[下载 v2.1.0](https://github.com/HRuiCcc/RuiC-MusicDock/releases/tag/v2.1.0) 后选择 DMG 安装，或解压 ZIP 后打开 MusicDock.app。应用可以独立运行，无需安装 Python 或 Node.js。
 
-| 平台 | 文件 | 说明 |
-| --- | --- | --- |
-| Windows 安装版 | `MusicDock-Setup-*.exe` | 安装到当前用户目录，提供开始菜单/桌面快捷方式 |
-| Windows 绿色版 | `MusicDock-*-portable-win64.zip` | 解压后运行，不需要安装 |
-| macOS（Apple Silicon） | `MusicDock-*-macOS-arm64.dmg` | 打开后把 `MusicDock` 拖进 `Applications` |
-| macOS 绿色版 | `MusicDock-*-macOS-arm64.zip` | 解压后双击 `MusicDock.app` |
+本版本采用本地临时签名，尚未通过 Apple 公证。如果 macOS 阻止打开，请核对下载来源和 SHA256SUMS.txt 中的校验值。确认可信后，到「系统设置 → 隐私与安全性」选择「仍要打开」。
 
-桌面版依赖 Microsoft Edge WebView2 Runtime。Windows 10/11 通常已具备该运行时；若启动时提示缺失，请安装 [Microsoft Edge WebView2 Runtime](https://developer.microsoft.com/microsoft-edge/webview2/)。
+源码构建请参阅 [Rust 桌面版说明](native/README.md)。原来的 Python 浏览器启动器仍可按 [旧版打包说明](docs/MACOS.md) 构建。
 
-macOS 版没有做 Apple 公证：首次打开会被 Gatekeeper 拦下，右键点 `MusicDock` → 打开即可；也可以在终端执行 `xattr -dr com.apple.quarantine /Applications/MusicDock.app`。
-
-自行构建：Windows 见 [docs/WINDOWS.md](docs/WINDOWS.md)；macOS 跑 `./packaging/build_macos.sh`（需要命令行工具里的 `codesign` / `hdiutil`），细节见 [docs/MACOS.md](docs/MACOS.md)。
-
-## 快速开始
+## 快速开始（浏览器版）
 
 环境要求：Windows 10/11、macOS、Linux，Python 3.11+。不需要 ffmpeg，也不需要 Node.js。
 
