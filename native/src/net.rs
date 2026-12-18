@@ -49,7 +49,8 @@ fn request(url: &str, referer: &str, headers: &[&str]) -> Result<Easy> {
     h.url(url)?;
     // libcurl 默认还允许重定向到 FTP。只接受 HTTP(S)，不给外部音源本地文件权限。
     unsafe {
-        let allowed = (curl_sys::CURLPROTO_HTTP | curl_sys::CURLPROTO_HTTPS) as libc::c_long;
+        let allowed =
+            (curl_sys::CURLPROTO_HTTP | curl_sys::CURLPROTO_HTTPS) as std::os::raw::c_long;
         for option in [
             curl_sys::CURLOPT_PROTOCOLS,
             curl_sys::CURLOPT_REDIR_PROTOCOLS,

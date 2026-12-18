@@ -2,6 +2,8 @@
 
 Apple 芯片 Mac 可[直接下载安装包](https://github.com/HRuiCcc/RuiC-MusicDock/releases/tag/v2.1.0)，或按 [Rust 桌面版说明](../native/README.md) 构建。
 
+Windows 和 Linux 版使用 Rust 原生窗口 + 系统 WebView（Windows WebView2 / Linux WebKitGTK），保留完整的扫码登录、独立平台会话和文件拖放/标签读取能力，不再依赖 Python、Node.js、PyInstaller 或 Electron，应用本体约 4.8 MB。
+
 ## 使用
 
 打开后会载入《潮汐来信》，这是一首附带同步短诗的原创器乐示例。点播放才会出声。搜索结果、歌单或曲库里点播放，就会换成选中的歌曲。底部封面可以回到播放页。
@@ -13,29 +15,44 @@ Apple 芯片 Mac 可[直接下载安装包](https://github.com/HRuiCcc/RuiC-Musi
 - 各平台使用独立的本机浏览器会话。登录确认由平台在手机上完成。想移除本机会话，可在平台列表点「清除」。登录后可以在官网查看个人内容，在网易云、QQ 音乐、酷我公开歌单页点「导入当前歌单」，随后播放或下载所选歌曲。此操作只传递公开歌单编号。没有私有歌单、会员权限或收藏夹的自动同步。搜索、试听和下载仍使用原来的公开接口。音源不提供歌词或音频时会显示相应提示。
 - 使用旧版启动脚本或 WebView2 入口时，可在系统浏览器打开平台官网、复制公开歌单链接。完整扫码窗口可在 Electron 桌面版和 [macOS Rust 桌面版](../native/README.md) 中使用。两版的登录状态互相独立。
 
-## 从源码运行 Electron 版
+## 从源码运行桌面版（Windows / Linux）
 
-需要 Python 3.11 以上、Node.js 22.12 以上和 npm。建议使用 Python 3.12 和 Node.js 24。先进入仓库根目录，创建并激活虚拟环境。
+只需要 Rust 稳定版（<https://rustup.rs>）。Windows 的 Rust 需要 MSVC 生成工具（安装 Visual Studio Build Tools 的“使用 C++ 的桌面开发”）或 MinGW-w64 工具链；Linux 还需要 C 编译器和 libcurl / GTK3 / WebKitGTK 开发包：
 
 ```sh
-python3 -m venv .venv
-source .venv/bin/activate
-python -m pip install -e ".[dev]" "pyinstaller>=6.10,<7"
-npm ci --prefix desktop
-export MUSICDOCK_PYTHON="$PWD/.venv/bin/python"
-npm start --prefix desktop
+sudo apt-get install -y build-essential pkg-config libcurl4-openssl-dev libgtk-3-dev libwebkit2gtk-4.1-dev
 ```
 
-Windows PowerShell 中将创建环境的命令换成 `py -3.12 -m venv .venv`，用 `.venv\Scripts\Activate.ps1` 激活，设置 `$env:MUSICDOCK_PYTHON = (Resolve-Path .venv\Scripts\python.exe).Path`。使用相同的 pip 和 npm 命令。
+```sh
+cd 仓库根目录
+cargo build --manifest-path native/Cargo.toml --release --locked
+# Windows 还需要把 WebView2Loader.dll 放到 musicdock.exe 同目录（打包脚本会自动处理）
+./native/target/release/musicdock
+```
 
-## 测试和打包 Electron 版
+原生窗口直接显示本机回环服务（每次启动随机访问路径）的界面；窗口退出即结束进程。`--serve` 仍可用于调试，会输出带会话权限的本机网址。Windows 运行需要系统 WebView2 Runtime（Windows 10/11 通常自带），Linux 运行需要 `libgtk-3-0` 和 `libwebkit2gtk-4.1-0`。
+
+## 测试和打包
 
 ```sh
-python -m pytest -q
+cargo test --manifest-path native/Cargo.toml --locked
 npm test --prefix desktop
-npm run build --prefix desktop
 ```
 
-构建脚本把本机的 Python 服务和 Web 资源随 Electron 一起打包，输出到 `dist/desktop/`。在目标系统上构建。macOS 使用本地临时签名，未做 Apple 公证。当前实测环境为 macOS Apple Silicon，Windows 和 Linux 发行包未验证。原来的打包脚本仍用于旧版入口。
+Windows（需要 Rust 和 Inno Setup 6；缺少 Inno Setup 时脚本会尝试通过 winget 安装）：
 
-桌面服务绑定本机回环地址，使用进程间随机凭据。平台网页运行在独立的沙箱视图里，无法调用播放器的本机接口。主窗口退出后，桌面服务随之关闭。
+```powershell
+powershell -NoProfile -ExecutionPolicy Bypass -File packaging\build_desktop_windows.ps1
+```
+
+产出 `dist\native\MusicDock\`（约 4.8 MB，包含 `MusicDock.exe`、`WebView2Loader.dll` 和 `web/`）、`dist\MusicDock-<版本>-Windows-x64-portable.zip` 和 `dist\installer\MusicDock-Setup-<版本>.exe`（安装程序，单用户安装、无需管理员权限）。
+
+Linux（需要 Rust、`build-essential`、`pkg-config`、`libcurl4-openssl-dev`、`libgtk-3-dev`、`libwebkit2gtk-4.1-dev`）：
+
+```bash
+./packaging/build_desktop_linux.sh
+```
+
+产出 `dist/native/MusicDock/`、`dist/MusicDock-<版本>-Linux-<arch>.tar.gz` 与同版本 `.deb`（有 `dpkg-deb` 时）。tar 包解压后运行 `./install.sh` 会把应用和图标安装到 `~/.local/share/musicdock` 并注册桌面菜单入口，`./uninstall.sh` 负责卸载且保留曲库与下载的歌曲。
+
+`.github/workflows/build-desktop.yml` 会在 GitHub Actions 的 Windows 和 Ubuntu 运行器上分别构建并上传产物；推送 `v*` 标签时还会把产物附加到 Release。Windows 构建和安装流程已实测；Linux 需在 Linux 上构建（Rust 为按平台编译）。macOS 的原生 AppKit/WebKit 入口继续使用 `native/build.sh` 与 `native/package.sh`。旧的 Electron 构建脚本仍保留，但默认发行已切换为原生系统 WebView 版本。

@@ -1,5 +1,6 @@
-use std::{env, path::PathBuf, process::Command};
+#[cfg(target_os = "macos")]
 fn main() {
+    use std::{env, path::PathBuf, process::Command};
     println!("cargo:rerun-if-changed=macos.m");
     let file = PathBuf::from(env::var_os("OUT_DIR").unwrap()).join("macos.o");
     assert!(
@@ -24,3 +25,7 @@ fn main() {
     }
     println!("cargo:rustc-link-lib=objc");
 }
+
+// Windows 和 Linux 版由 shell.rs 的原生窗口承载界面，不需要编译 macOS 的 Objective-C 桥接。
+#[cfg(not(target_os = "macos"))]
+fn main() {}

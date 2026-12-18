@@ -21,8 +21,9 @@ const LOW_PRIORITY_WORDS = ["伴奏", "翻唱", "原唱", "cover", "karaoke", "k
 
 const state = {
   view: "now",
-  // Windows 上「在文件夹中显示」打开的是资源管理器，文案跟着平台走
+  // 「在文件夹中显示」打开的是系统文件管理器，文案跟着平台走
   isWindows: /windows/i.test(navigator.userAgent || ""),
+  isMac: /macintosh|mac os/i.test(navigator.userAgent || ""),
   sources: [],
   enabled: new Set(),
   results: new Map(),
@@ -1258,7 +1259,7 @@ function libraryRow(item) {
       ),
       el(
         "button",
-        { type: "button", class: "row-btn", dataset: { lib: "reveal", id: String(item.id) }, title: state.isWindows ? "在资源管理器中显示" : "在 Finder 中显示", "aria-label": "在文件夹中显示" },
+        { type: "button", class: "row-btn", dataset: { lib: "reveal", id: String(item.id) }, title: state.isWindows ? "在资源管理器中显示" : state.isMac ? "在 Finder 中显示" : "在文件管理器中显示", "aria-label": "在文件夹中显示" },
         icon("folder")
       ),
       el(

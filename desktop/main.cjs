@@ -1,6 +1,6 @@
 const {app, BrowserWindow, dialog, ipcMain, session, WebContentsView} = require("electron");
 const {spawn} = require("node:child_process");
-const {randomBytes} = require("node:crypto");
+const fs = require("node:fs");
 const path = require("node:path");
 const {createInterface} = require("node:readline");
 const {setTimeout: wait} = require("node:timers/promises");
@@ -9,18 +9,27 @@ const {platform, canNavigate, playlistUrl} = require("./platforms.cjs");
 const {showScan} = require("./scan.cjs");
 const windows = new Map();
 const safe = {sandbox:true, contextIsolation:true, nodeIntegration:false, webSecurity:true};
-let main, helper, origin, quitting = false;
-const token = randomBytes(32).toString("hex");
+let main, helper, origin, rootUrl, quitting = false;
+if (process.platform === "win32") app.setAppUserModelId("com.ruic.musicdock");
+
+function appIcon() {
+  if (process.platform === "darwin") return undefined;
+  const name = process.platform === "win32" ? "musicdock.ico" : "musicdock.png";
+  const candidates = [app.isPackaged && path.join(process.resourcesPath,name),
+    path.resolve(__dirname,"..","packaging",name)];
+  return candidates.find(file => file && fs.existsSync(file));
+}
 
 async function startService() {
   const binary = process.platform === "win32" ? "musicdock-service.exe" : "musicdock-service";
-  const command = app.isPackaged ? path.join(process.resourcesPath,"musicdock-service",binary)
-    : (process.env.MUSICDOCK_PYTHON || (process.platform === "win32" ? "python" : "python3"));
-  helper = spawn(command, app.isPackaged ? [] : ["-m", "desktop.service"], {
-    cwd: app.isPackaged ? process.resourcesPath : path.resolve(__dirname,".."),
-    windowsHide:true, stdio:["pipe","pipe","inherit"], env:{...process.env,MUSICDOCK_SESSION:token}
+  const helperDir = path.join(process.resourcesPath,"musicdock-service");
+  const devBinary = path.join(__dirname,"..","native","target","release",process.platform === "win32" ? "musicdock.exe" : "musicdock");
+  const command = app.isPackaged ? path.join(helperDir,binary) : (process.env.MUSICDOCK_RUST_BIN || devBinary);
+  helper = spawn(command, ["--serve"], {
+    cwd: app.isPackaged ? helperDir : path.resolve(__dirname,".."),
+    windowsHide:true, stdio:["pipe","pipe","inherit"], env:{...process.env}
   });
-  const port = await new Promise((resolve,reject) => {
+  const url = await new Promise((resolve,reject) => {
     const timer = setTimeout(() => reject(new Error("本地服务启动超时")), 30000);
     helper.once("error", reject);
     helper.once("exit", code => {
@@ -32,15 +41,16 @@ async function startService() {
       }
     });
     createInterface({input:helper.stdout}).on("line", line => {
-      const match = line.match(/^READY (\d+)$/);
+      const match = line.match(/^READY (http:\/\/\S+)$/);
       if (match) { clearTimeout(timer); resolve(match[1]); }
     });
   });
-  origin = "http://127.0.0.1:" + port;
+  rootUrl = url.endsWith("/") ? url : url + "/";
+  origin = new URL(rootUrl).origin;
   for (let i=0; i<100; i++) {
     try {
-      const response = await fetch(origin+"/api/health", {
-        headers:{"X-MusicDock-Session":token}, redirect:"error", signal:AbortSignal.timeout(1500)
+      const response = await fetch(rootUrl+"api/health", {
+        redirect:"error", signal:AbortSignal.timeout(1500)
       });
       if (response.ok && (await response.json()).app_cn === "音乐坞") return;
     } catch {}
@@ -72,7 +82,7 @@ function openAccount(key) {
   partition.setPermissionCheckHandler(() => false);
   const win = new BrowserWindow({
     width:1100,height:770,minWidth:740,minHeight:520,backgroundColor:"#121723",
-    title:site.name + " · 音乐坞",autoHideMenuBar:true,
+    title:site.name + " · 音乐坞",autoHideMenuBar:true,icon:appIcon(),
     webPreferences:{...safe,preload:path.join(__dirname,"toolbar.cjs")}
   });
   const view = new WebContentsView({webPreferences:{...safe,session:partition}});
@@ -150,9 +160,8 @@ function openAccount(key) {
 
 ipcMain.handle("file-tags",async (event,filename) => {
   if (!localSender(event) || !filename || !path.isAbsolute(filename)) return {};
-  const res = await fetch(origin+"/desktop/file-tags", {
-    method:"POST",body:filename,redirect:"error", signal:AbortSignal.timeout(5000),
-    headers:{"X-MusicDock-Session":token, "X-Picked-File":token}
+  const res = await fetch(rootUrl+"desktop/file-tags", {
+    method:"POST",body:filename,redirect:"error", signal:AbortSignal.timeout(5000)
   });
   return res.ok ? res.json() : {};
 });
@@ -189,12 +198,6 @@ async function boot() {
   await startService();
   const local = session.fromPartition("persist:player");
   local.setPermissionRequestHandler((_wc,_perm,cb) => cb(false));
-  local.webRequest.onBeforeSendHeaders((details,cb) => {
-    const headers = details.requestHeaders;
-    for (const name of Object.keys(headers)) if (name.toLowerCase() === "x-musicdock-session") delete headers[name];
-    if (new URL(details.url).origin === origin) headers["X-MusicDock-Session"] = token;
-    cb({requestHeaders:headers});
-  });
   local.webRequest.onHeadersReceived((details,cb) => {
     const headers = details.responseHeaders;
     if (details.resourceType === "mainFrame") {
@@ -204,7 +207,7 @@ async function boot() {
   });
   main = new BrowserWindow({
     width:1280,height:820,minWidth:800,minHeight:585,show:false,backgroundColor:"#080a0f",
-    autoHideMenuBar:true,title:"音乐坞",titleBarStyle:process.platform==="darwin"?"hiddenInset":"default",
+    autoHideMenuBar:true,title:"音乐坞",icon:appIcon(),titleBarStyle:process.platform==="darwin"?"hiddenInset":"default",
     webPreferences:{...safe,session:local,preload:path.join(__dirname,"preload.cjs")}
   });
   main.webContents.on("will-navigate", (event,url) => {
@@ -213,7 +216,7 @@ async function boot() {
   main.webContents.setWindowOpenHandler(() => ({action:"deny"}));
   main.once("ready-to-show",() => main.show());
   main.once("closed", () => app.quit());
-  await main.loadURL(origin + "/");
+  await main.loadURL(rootUrl);
 }
 
 if (!app.requestSingleInstanceLock()) app.quit();

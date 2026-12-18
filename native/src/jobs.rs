@@ -280,16 +280,11 @@ impl Task {
             {
                 continue;
             }
-            // 同一目录内原子改名，排除同名并发下载和已有文件。
-            use std::os::unix::ffi::OsStrExt;
-            let a = std::ffi::CString::new(tagged.0.as_os_str().as_bytes())?;
-            let b = std::ffi::CString::new(path.as_os_str().as_bytes())?;
-            if unsafe { libc::renamex_np(a.as_ptr(), b.as_ptr(), libc::RENAME_EXCL) } != 0 {
-                let e = std::io::Error::last_os_error();
-                if e.kind() == std::io::ErrorKind::AlreadyExists {
-                    continue;
-                }
-                return Err(e.into());
+            // 同一目录内建立硬链接，目标已存在时系统会拒绝，避免并发下载互相覆盖。
+            match fs::hard_link(&tagged.0, &path) {
+                Ok(()) => {}
+                Err(_) if path.exists() => continue,
+                Err(e) => return Err(e.into()),
             }
             sidecar(&path, "lrc", lrc.as_bytes());
             if let Some((ext, _)) = media::picture(&image) {

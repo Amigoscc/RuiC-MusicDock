@@ -400,16 +400,11 @@ fn parse_song(src: &str, x: &V, playlist: bool) -> Option<Track> {
     (!s(&t.0["source_id"]).is_empty()).then_some(t)
 }
 fn jam(path: &str, params: &str) -> Result<V> {
+    use sha1::{Digest, Sha1};
     let nonce = format!("0.{}", random());
     let input = format!("{path}{nonce}");
-    let mut digest = [0u8; 20];
-    unsafe extern "C" {
-        fn CC_SHA1(data: *const u8, len: u32, out: *mut u8) -> *mut u8;
-    }
-    // 系统 CommonCrypto 计算公开接口所需的请求摘要。
-    unsafe {
-        CC_SHA1(input.as_ptr(), input.len() as u32, digest.as_mut_ptr());
-    }
+    // 纯 Rust SHA-1，Windows / Linux / macOS 使用同一套实现。
+    let digest = Sha1::digest(input.as_bytes());
     let hex = digest
         .iter()
         .map(|b| format!("{b:02x}"))

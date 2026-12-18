@@ -33,11 +33,36 @@ fn row_item(row: &Row) -> rusqlite::Result<V> {
     }
     Ok(v)
 }
+pub fn home_dir() -> PathBuf {
+    if let Some(home) = std::env::var_os("HOME").filter(|v| !v.is_empty()) {
+        return PathBuf::from(home);
+    }
+    #[cfg(windows)]
+    {
+        if let Some(profile) = std::env::var_os("USERPROFILE").filter(|v| !v.is_empty()) {
+            return PathBuf::from(profile);
+        }
+        if let (Some(drive), Some(path)) =
+            (std::env::var_os("HOMEDRIVE"), std::env::var_os("HOMEPATH"))
+        {
+            let mut combined = drive.to_string_lossy().into_owned();
+            combined.push_str(&path.to_string_lossy());
+            return PathBuf::from(combined);
+        }
+    }
+    PathBuf::new()
+}
 pub fn expand(p: &str) -> PathBuf {
-    let home = PathBuf::from(std::env::var_os("HOME").unwrap_or_default());
+    let home = home_dir();
     if p == "~" {
         home
-    } else if let Some(suffix) = p.strip_prefix("~/") {
+    } else if let Some(suffix) = p.strip_prefix("~/").or_else(|| {
+        if cfg!(windows) {
+            p.strip_prefix("~\\")
+        } else {
+            None
+        }
+    }) {
         home.join(suffix)
     } else {
         PathBuf::from(p)

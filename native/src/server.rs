@@ -3,6 +3,7 @@ use net::{decode, param};
 use std::io::{self, BufWriter};
 use tiny_http::{Header, Request, Response, StatusCode};
 
+pub type LocalFiles = Arc<Mutex<std::collections::HashMap<String, PathBuf>>>;
 pub struct State {
     pub db: Arc<Mutex<db::Db>>,
     pub jobs: Arc<Mutex<jobs::Queue>>,
@@ -10,6 +11,7 @@ pub struct State {
     pub prefix: String,
     pub host: String,
     pub start: Instant,
+    pub local: LocalFiles,
 }
 fn header(k: &str, v: &str) -> Header {
     Header::from_bytes(k, v).unwrap()
@@ -300,15 +302,133 @@ fn preview(req: Request, mut track: sources::Track) {
         let _ = chunk(w, &[]);
     }
 }
-fn reveal(path: &Path, file: bool) -> Result<V> {
-    let mut cmd = std::process::Command::new("/usr/bin/open");
-    if file {
-        cmd.arg("-R");
-    } else {
-        fs::create_dir_all(path)?
+#[cfg(target_os = "windows")]
+fn reveal_windows(path: &Path) -> bool {
+    use std::ffi::c_void;
+    use std::os::windows::ffi::OsStrExt;
+    #[link(name = "shell32")]
+    unsafe extern "system" {
+        fn SHParseDisplayName(
+            name: *const u16,
+            bind: *mut c_void,
+            pidl: *mut *mut c_void,
+            attrs: u32,
+            out_attrs: *mut u32,
+        ) -> i32;
+        fn SHOpenFolderAndSelectItems(
+            pidl: *const c_void,
+            cidl: u32,
+            apidl: *const *const c_void,
+            flags: u32,
+        ) -> i32;
     }
-    if !cmd.arg("--").arg(path).status()?.success() {
-        return Err("无法打开文件夹".into());
+    #[link(name = "ole32")]
+    unsafe extern "system" {
+        fn CoInitializeEx(reserved: *mut c_void, coinit: u32) -> i32;
+        fn CoTaskMemFree(ptr: *mut c_void);
+        fn CoUninitialize();
+    }
+    let wide: Vec<u16> = path
+        .as_os_str()
+        .encode_wide()
+        .chain(std::iter::once(0))
+        .collect();
+    unsafe {
+        let init = CoInitializeEx(std::ptr::null_mut(), 0x2);
+        let owns = init == 0 || init == 1;
+        let mut pidl: *mut c_void = std::ptr::null_mut();
+        let mut ok = false;
+        if SHParseDisplayName(
+            wide.as_ptr(),
+            std::ptr::null_mut(),
+            &mut pidl,
+            0,
+            std::ptr::null_mut(),
+        ) == 0
+            && !pidl.is_null()
+        {
+            ok = SHOpenFolderAndSelectItems(pidl, 0, std::ptr::null(), 0) == 0;
+            CoTaskMemFree(pidl);
+        }
+        if owns {
+            CoUninitialize();
+        }
+        ok
+    }
+}
+#[cfg(target_os = "windows")]
+fn open_windows(path: &Path) -> bool {
+    use std::ffi::c_void;
+    use std::os::windows::ffi::OsStrExt;
+    #[link(name = "shell32")]
+    unsafe extern "system" {
+        fn ShellExecuteW(
+            hwnd: *mut c_void,
+            op: *const u16,
+            file: *const u16,
+            params: *const u16,
+            dir: *const u16,
+            show: i32,
+        ) -> isize;
+    }
+    let wide: Vec<u16> = path
+        .as_os_str()
+        .encode_wide()
+        .chain(std::iter::once(0))
+        .collect();
+    let op: Vec<u16> = "open\0".encode_utf16().collect();
+    unsafe {
+        ShellExecuteW(
+            std::ptr::null_mut(),
+            op.as_ptr(),
+            wide.as_ptr(),
+            std::ptr::null(),
+            std::ptr::null(),
+            1,
+        ) > 32
+    }
+}
+fn reveal(path: &Path, file: bool) -> Result<V> {
+    if !file {
+        fs::create_dir_all(path)?;
+    }
+    #[cfg(target_os = "macos")]
+    {
+        let mut cmd = std::process::Command::new("/usr/bin/open");
+        if file {
+            cmd.arg("-R");
+        }
+        if !cmd.arg("--").arg(path).status()?.success() {
+            return Err("无法打开文件夹".into());
+        }
+    }
+    #[cfg(target_os = "windows")]
+    {
+        if file {
+            if !reveal_windows(path) {
+                std::process::Command::new("explorer")
+                    .arg(format!("/select,{}", path.display()))
+                    .spawn()?;
+            }
+        } else if !open_windows(path) {
+            std::process::Command::new("explorer").arg(path).spawn()?;
+        }
+    }
+    #[cfg(target_os = "linux")]
+    {
+        let target = if file {
+            path.parent().unwrap_or(path)
+        } else {
+            path
+        };
+        if !std::process::Command::new("xdg-open")
+            .arg(target)
+            .status()
+            .map(|s| s.success())
+            .unwrap_or(false)
+        {
+            return Err("无法打开文件夹".into());
+        }
     }
     Ok(json!({"ok":true,"path":path}))
 }
@@ -463,10 +583,38 @@ pub fn handle(mut req: Request, st: &State) {
             return asset(req, &st.web, &name);
         }
     }
+    if method == "POST" && local == "desktop/file-tags" {
+        let mut body = Vec::new();
+        if req
+            .as_reader()
+            .take(1048577)
+            .read_to_end(&mut body)
+            .is_err()
+            || body.len() > 1048576
+        {
+            return fail(req, 413, "请求体过大");
+        }
+        let filename = String::from_utf8_lossy(&body);
+        let path = Path::new(filename.as_ref());
+        let tags = if path.is_absolute() && path.is_file() && media::audio_mime(path).is_some() {
+            media::tags(path).unwrap_or_else(|_| json!({}))
+        } else {
+            json!({})
+        };
+        return send_json(req, Ok(tags));
+    }
     let Some(path) = local.strip_prefix("api/") else {
         return fail(req, 404, "接口不存在");
     };
     let (path, q) = (path.to_owned(), q.to_owned());
+    if let Some(id) = path.strip_prefix("local/") {
+        let file = st.local.lock().unwrap().get(id).cloned();
+        let Some(file) = file else {
+            return fail(req, 404, "文件不存在");
+        };
+        let mime = media::audio_mime(&file).unwrap_or("text/plain; charset=utf-8");
+        return send_file(req, &file, mime);
+    }
     if let Some(rest) = path.strip_prefix("library/") {
         return library(req, st, rest, &q);
     }

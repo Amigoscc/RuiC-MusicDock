@@ -69,7 +69,8 @@ async function loadLyrics(embedded = "") {
     let data;
     if (track.kind === "sample") data = { lrc: await (await fetch("static/tide.lrc")).text() };
     else if (track.kind === "file") {
-      const bytes = await track.lyricFile?.arrayBuffer();
+      const bytes = track.lyricUrl ? new Uint8Array(await (await fetch(track.lyricUrl)).arrayBuffer())
+        : track.lyricFile ? new Uint8Array(await track.lyricFile.arrayBuffer()) : null;
       let lrc = bytes ? new TextDecoder().decode(bytes) : "";
       if (lrc.includes("\uFFFD")) lrc = new TextDecoder("gb18030").decode(bytes);
       data = {lrc:lrc || embedded};
@@ -205,11 +206,14 @@ function loadSong(index, autoplay = true) {
   else if (track.kind === "preview" && /^https?:\/\//i.test(track.cover_url)) {
     setArtwork(`api/artwork/${encodeURIComponent(track.uid)}`, track.cover_url);
   } else setArtwork(track.kind === "sample" ? track.cover_url : "static/sleeve.svg");
-  if (track.kind === "sample") audio.src = "static/tide.mp3";
+    if (track.kind === "sample") audio.src = "static/tide.mp3";
   else if (track.kind === "file") {
-    if (deck.files[0]) URL.revokeObjectURL(deck.files.pop());
-    deck.files.push(URL.createObjectURL(track.file));
-    audio.src = deck.files[0];
+    if (track.src) audio.src = track.src;
+    else {
+      if (deck.files[0]) URL.revokeObjectURL(deck.files.pop());
+      deck.files.push(URL.createObjectURL(track.file));
+      audio.src = deck.files[0];
+    }
   } else if (track.kind === "library") audio.src = `api/library/${track.id}/stream`;
   else audio.src = `api/preview/${encodeURIComponent(track.uid)}`;
   loadLyrics();
@@ -314,6 +318,23 @@ function openFiles(files) {
   else toast("请选择音频文件", "可以同时选中同名的 .lrc 歌词文件。");
 }
 
+// Windows / Linux 原生窗口由 Rust 侧打开文件对话框并注册本地文件地址。
+function openNativeFiles(entries) {
+  const list = [];
+  for (const entry of entries || []) {
+    if (!entry || !entry.name || !entry.url) continue;
+    const name = entry.name.replace(/\.[^.]+$/, "");
+    const parts = name.split(" - ");
+    const artist = parts.length > 1 ? parts.shift() : "本地音乐";
+    list.push({title: parts.join(" - "), artist_text: artist, uid: "file:" + list.length,
+      file: {name: entry.name, size: entry.size || 0}, src: entry.url, lyricUrl: entry.lrcUrl || "",
+      album:"", kind:"file", lyricFile:null});
+  }
+  if (list.length) startList(list);
+  else toast("请选择音频文件", "可以同时选中同名的 .lrc 歌词文件。");
+}
+window.openNativeFiles = openNativeFiles;
+
 function initPlayer() {
   const audio = $("#audio");
   $("#playList").onclick = showPlayList;
@@ -341,7 +362,11 @@ function initPlayer() {
     const duration = Number.isFinite(audio.duration) ? audio.duration : state.playing?.duration;
     if (duration) seekTime(duration * event.target.value / 1000);
   };
-  $("#localBtn").onclick = () => $("#localFiles").click();
+  $("#localBtn").onclick = async () => {
+    if (window.musicDock?.pickFiles) {
+      try { await window.musicDock.pickFiles(); } catch (error) { toast("无法选择文件", "请稍后重试。", "error"); }
+    } else $("#localFiles").click();
+  };
   $("#localFiles").onchange = event => {
     openFiles([...event.target.files]);
     event.target.value = "";

@@ -1,3 +1,4 @@
+#![cfg_attr(all(windows, not(debug_assertions)), windows_subsystem = "windows")]
 use serde_json::{Value as V, json};
 use std::{
     fs,
@@ -13,17 +14,49 @@ mod jobs;
 mod media;
 mod net;
 mod server;
+#[cfg(any(target_os = "windows", target_os = "linux"))]
+mod shell;
 mod sources;
 fn s(v: &V) -> &str {
     v.as_str().unwrap_or("")
 }
 fn random() -> u64 {
     let mut buf = [0u8; 8];
-    // macOS 的系统随机数生成器会填满整个缓冲区。
-    unsafe {
-        libc::arc4random_buf(buf.as_mut_ptr().cast(), buf.len());
+    #[cfg(unix)]
+    {
+        use std::io::Read;
+        if let Ok(mut file) = fs::File::open("/dev/urandom")
+            && file.read_exact(&mut buf).is_ok()
+        {
+            return u64::from_ne_bytes(buf);
+        }
     }
-    u64::from_ne_bytes(buf)
+    #[cfg(windows)]
+    {
+        #[link(name = "bcrypt")]
+        unsafe extern "system" {
+            fn BCryptGenRandom(h: *mut std::ffi::c_void, buf: *mut u8, len: u32, flags: u32)
+            -> i32;
+        }
+        const BCRYPT_USE_SYSTEM_PREFERRED_RNG: u32 = 0x0000_0002;
+        let ok = unsafe {
+            BCryptGenRandom(
+                std::ptr::null_mut(),
+                buf.as_mut_ptr(),
+                buf.len() as u32,
+                BCRYPT_USE_SYSTEM_PREFERRED_RNG,
+            ) == 0
+        };
+        if ok {
+            return u64::from_ne_bytes(buf);
+        }
+    }
+    // 极端情况下退回到时间戳和地址混合，仅用于会话路径等非加密场景的兜底。
+    let nanos = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .unwrap_or_default()
+        .as_nanos() as u64;
+    nanos ^ ((&nanos as *const u64 as usize as u64).rotate_left(17))
 }
 fn lyrics(db: &Mutex<db::Db>, t: &V) -> V {
     let uid = s(&t["uid"]);
@@ -47,27 +80,22 @@ fn start() -> Result<()> {
     let db = Arc::new(Mutex::new(db));
     let jobs = jobs::Queue::new(db.clone(), count);
     let exe = std::env::current_exe()?;
-    let dir = exe.parent().ok_or("未找到应用目录")?.join("../Resources");
-    let web = if dir.join("web/index.html").exists() {
-        dir.join("web")
-    } else {
-        if exe.parent().and_then(Path::file_name) == Some(std::ffi::OsStr::new("MacOS")) {
-            return Err("应用缺少 web 资源".into());
-        }
-        // 仅开发构建使用源码路径，避免将本机项目目录写入发行包。
-        #[cfg(debug_assertions)]
-        let source = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../web");
-        #[cfg(not(debug_assertions))]
-        let source = {
-            let cwd = std::env::current_dir()?;
-            if cwd.join("web/index.html").is_file() {
-                cwd.join("web")
-            } else {
-                cwd.join("../web")
-            }
-        };
-        source
-    };
+    let exe_dir = exe.parent().ok_or("未找到应用目录")?.to_path_buf();
+    let cwd = std::env::current_dir()?;
+    #[allow(unused_mut)]
+    let mut candidates = vec![
+        exe_dir.join("web"),
+        exe_dir.join("../Resources/web"),
+        cwd.join("web"),
+        cwd.join("../web"),
+    ];
+    // 仅开发构建使用源码路径，避免将本机项目目录写入发行包。
+    #[cfg(debug_assertions)]
+    candidates.push(PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../web"));
+    let web = candidates
+        .into_iter()
+        .find(|path| path.join("index.html").is_file())
+        .ok_or("应用缺少 web 资源")?;
     let prefix = format!(
         "/{:016x}{:016x}{:016x}{:016x}/",
         random(),
@@ -76,6 +104,7 @@ fn start() -> Result<()> {
         random()
     );
     let url = format!("http://{host}{prefix}");
+    let local: server::LocalFiles = Arc::new(Mutex::new(std::collections::HashMap::new()));
     let state = Arc::new(server::State {
         db,
         jobs,
@@ -83,30 +112,69 @@ fn start() -> Result<()> {
         host,
         prefix,
         start: Instant::now(),
+        local: local.clone(),
     });
-    let serve = move || {
-        for req in server.incoming_requests() {
-            let st = state.clone();
-            thread::spawn(move || server::handle(req, &st));
-        }
-    };
-    if std::env::args().nth(1).as_deref() == Some("--serve") {
-        println!("READY {url}");
-        serve();
-    } else {
-        thread::spawn(serve);
+    let server = Arc::new(server);
+    let serve_mode = std::env::args().nth(1).as_deref() == Some("--serve");
+    #[cfg(target_os = "macos")]
+    if !serve_mode {
+        let (state, server) = (state.clone(), server.clone());
+        thread::spawn(move || serve(state, server));
         window(&url);
+        return Ok(());
     }
+    #[cfg(any(target_os = "windows", target_os = "linux"))]
+    if !serve_mode {
+        let (state, server) = (state.clone(), server.clone());
+        thread::spawn(move || serve(state, server));
+        return shell::run(url, local);
+    }
+    if serve_mode {
+        // Electron 关闭时父进程管道断开，主动结束本地服务，避免遗留后台进程。
+        let server = server.clone();
+        thread::spawn(move || {
+            let mut byte = [0u8; 1];
+            let _ = std::io::stdin().read(&mut byte);
+            server.unblock();
+        });
+    }
+    println!("READY {url}");
+    serve(state, server);
     Ok(())
+}
+fn serve(state: Arc<server::State>, server: Arc<tiny_http::Server>) {
+    for req in server.incoming_requests() {
+        let st = state.clone();
+        thread::spawn(move || server::handle(req, &st));
+    }
 }
 fn main() {
     if let Err(e) = start() {
-        eprintln!("音乐坞启动失败：{e}");
+        report_error(&format!("音乐坞启动失败：{e}"));
         std::process::exit(1)
     }
 }
+#[cfg(all(windows, not(debug_assertions)))]
+fn report_error(message: &str) {
+    use std::ffi::c_void;
+    #[link(name = "user32")]
+    unsafe extern "system" {
+        fn MessageBoxW(hwnd: *mut c_void, text: *const u16, title: *const u16, flags: u32) -> i32;
+    }
+    let text: Vec<u16> = message.encode_utf16().chain(std::iter::once(0)).collect();
+    let title: Vec<u16> = "音乐坞".encode_utf16().chain(std::iter::once(0)).collect();
+    unsafe {
+        MessageBoxW(std::ptr::null_mut(), text.as_ptr(), title.as_ptr(), 0x10);
+    }
+}
+#[cfg(not(all(windows, not(debug_assertions))))]
+fn report_error(message: &str) {
+    eprintln!("{message}");
+}
 
+#[cfg(target_os = "macos")]
 use std::ffi::{CStr, CString, c_char};
+#[cfg(target_os = "macos")]
 fn window(url: &str) {
     unsafe extern "C" {
         fn musicdock_run(url: *const c_char, sites: *const c_char);
@@ -117,6 +185,7 @@ fn window(url: &str) {
     unsafe { musicdock_run(origin.as_ptr(), sites.as_ptr()) }
 }
 // 仅由 AppKit 的文件选择和拖放回调调用。网页不能指定任意磁盘路径。
+#[cfg(target_os = "macos")]
 #[unsafe(no_mangle)]
 unsafe extern "C" fn md_tags(raw: *const c_char) -> *mut c_char {
     use std::os::unix::ffi::OsStrExt;
@@ -130,6 +199,7 @@ unsafe extern "C" fn md_tags(raw: *const c_char) -> *mut c_char {
     };
     CString::new(v.to_string()).unwrap().into_raw()
 }
+#[cfg(target_os = "macos")]
 #[unsafe(no_mangle)]
 unsafe extern "C" fn md_playlist(raw: *const c_char, platform: *const c_char) -> *mut c_char {
     let url = unsafe { CStr::from_ptr(raw) }.to_str().unwrap_or_default();
@@ -146,6 +216,7 @@ unsafe extern "C" fn md_playlist(raw: *const c_char, platform: *const c_char) ->
     };
     CString::new(format!("{prefix}{id}")).unwrap().into_raw()
 }
+#[cfg(target_os = "macos")]
 #[unsafe(no_mangle)]
 unsafe extern "C" fn md_free(p: *mut c_char) {
     drop(unsafe { CString::from_raw(p) });

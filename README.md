@@ -77,6 +77,17 @@
 
 HTTP 请求统一走 `httpx`，默认读取系统代理：本机能连外网时，互联网档案馆、FMA 这些海外源会自动可用；连不上时只影响它自己，不拖累别的音源。
 
+## Windows / Linux 桌面版（Rust 原生 + 系统 WebView）
+
+2.1.0 的 Rust 后端已适配 Windows 和 Linux，直接使用系统 WebView（Windows WebView2 / Linux WebKitGTK）承载完整桌面界面（扫码登录、独立平台会话、播放、下载队列、拖放和音频标签读取）。整个应用只有约 4.8 MB，不需要 Python、Node.js、PyInstaller 或 Electron。
+
+| 平台 | 构建命令 | 产物 |
+| --- | --- | --- |
+| Windows | `powershell -NoProfile -ExecutionPolicy Bypass -File packaging\build_desktop_windows.ps1` | `dist\installer\MusicDock-Setup-<version>.exe`（约 4.7 MB）、`dist\MusicDock-<version>-Windows-x64-portable.zip`（约 3.1 MB） |
+| Linux | `./packaging/build_desktop_linux.sh` | `dist/MusicDock-<version>-Linux-<arch>.tar.gz`（解压后执行 `./install.sh` 加入应用菜单）、`dist/MusicDock-<version>-Linux-<arch>.deb` |
+
+只需要 Rust 稳定版（<https://rustup.rs>，Windows 需 MSVC 生成工具或 MinGW-w64）；Linux 还需要 `build-essential pkg-config libcurl4-openssl-dev libgtk-3-dev libwebkit2gtk-4.1-dev`。运行时 Windows 10/11 需要系统 WebView2 Runtime（一般已随 Edge 安装），Linux 需要 `libgtk-3-0` 和 `libwebkit2gtk-4.1-0`。`.github/workflows/build-desktop.yml` 会在 Windows 和 Linux 上自动构建并上传产物。详细说明见 [docs/PLAYER.md](docs/PLAYER.md)。
+
 ## Windows WebView2 版（旧入口）
 
 2.1.0 的发布页仅提供 Apple 芯片 Mac 安装包。Windows 用户可按 [构建说明](docs/WINDOWS.md) 在 Windows 上生成以下文件。

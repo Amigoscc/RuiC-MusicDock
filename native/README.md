@@ -2,6 +2,8 @@
 
 适用 macOS 14 及以上。本次验证使用 Apple 芯片 Mac。应用使用系统 WebKit，不需要安装 Python、Node.js 或 Electron。原有 Windows、Linux 和浏览器入口保留。
 
+> **Windows / Linux 适配版**：Rust 后端已适配 Windows 与 Linux，`src/shell.rs` 使用原生窗口 + 系统 WebView（Windows WebView2 / Linux WebKitGTK）实现窗口、扫码登录、独立会话、工具栏、文件对话框、拖放和音频标签读取，应用本体约 4.8 MB，不再打包 Electron。构建脚本见根目录 `packaging/build_desktop_windows.ps1` 与 `packaging/build_desktop_linux.sh`，说明见 [docs/PLAYER.md](../docs/PLAYER.md)。Windows 使用 bundled SQLite 与静态 libcurl + Schannel，Linux 使用系统 libcurl；GB18030 歌词解码、Jamendo SHA-1 和随机数已改为纯 Rust/系统 API 实现，文件定位在 Windows 使用 Shell 接口、Linux 使用 `xdg-open`。macOS 原生入口仍按本文档构建，不受影响。
+
 ## 构建与运行
 
 安装 Rust 稳定版和 Xcode 命令行工具。在仓库根目录运行下面的命令。
