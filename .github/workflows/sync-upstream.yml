@@ -11,6 +11,6 @@ jobs:
       - name: Sync fork from upstream
         uses: aormsby/Fork-Sync-With-Upstream-action@v3.4.1
         with:
-          upstream_repository: "HRuiCcc/RuiC-MusicDock"
+          upstream_sync_repo: "HRuiCcc/RuiC-MusicDock"
           target_sync_branch: "main"
           target_repo_token: ${{ secrets.SYNC_TOKEN }}
